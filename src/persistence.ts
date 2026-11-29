@@ -28,7 +28,7 @@ export type PersistenceErrorCode = 'INVALID_STATE' | 'UNSUPPORTED_VERSION' | 'ST
 
 /** Messages name schema locations, never source URLs, shell commands, or file contents. */
 export class PersistenceError extends TgCallsError {
-  constructor(readonly code: PersistenceErrorCode, message: string, readonly cause?: unknown) {
+  constructor(readonly code: PersistenceErrorCode, message: string, override readonly cause?: unknown) {
     super(message);
   }
 }

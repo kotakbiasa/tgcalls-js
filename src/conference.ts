@@ -129,6 +129,8 @@ export class ConferenceController {
     native: NativeConferencePort; adapter: ConferenceAdapter;
     /** Facade must reserve a fresh ID across group/P2P/conference and every generation. */
     allocateNativeId: () => bigint;
+    /** Optional: lets the facade retire an ID once its native handle is stopped. */
+    releaseNativeId?: (nativeId: bigint) => void;
     rpcTimeoutMs?: number; onError?: (error: unknown) => void;
     onMessage?: (event: ConferenceMessageEvent) => void;
     schedule?: (callback: () => void, delayMs: number) => () => void;
@@ -213,8 +215,10 @@ export class ConferenceController {
     fail('Conference chain conflict retry limit reached');
   }
   private async resetNative(s: Session, allocate = true): Promise<void> {
+    const retired = s.nativeId;
     this.nativeSessions.delete(s.nativeId);
     if (s.nativeCreated) { await this.ports.native.stop(s.nativeId); s.nativeCreated = false; }
+    if (allocate) this.ports.releaseNativeId?.(retired);
     s.joined = false; s.nextOffset = [-1, -1]; s.seen = [new Map(), new Map()];
     s.outbound = []; s.emoji = null; s.verificationPending = true;
     s.participants.clear(); s.videos.clear(); s.participantVersion = -1; s.gap.clear();
@@ -679,10 +683,14 @@ export class ConferenceController {
     s.cancelPoll?.(); s.cancelPoll = undefined;
     s.emoji = null; s.outbound = []; s.gap.clear(); s.participants.clear(); s.videos.clear();
     this.nativeSessions.delete(s.nativeId);
+    const retired = s.nativeId;
     s.leaving = (async () => {
       await s.tail;
       try { if (s.member && s.info) { s.member = false; await this.ports.adapter.leaveConference(s.info.call, s.source); } }
-      finally { if (s.nativeCreated) { s.nativeCreated = false; await this.ports.native.stop(s.nativeId); } }
+      finally {
+        if (s.nativeCreated) { s.nativeCreated = false; await this.ports.native.stop(s.nativeId); }
+        this.ports.releaseNativeId?.(retired);
+      }
     })();
     return s.leaving;
   }

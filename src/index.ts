@@ -53,7 +53,6 @@ import type {
 import { createAdapter, extractSsrc, sleep } from './adapters/index.js';
 import { AlreadyInCallError, NoVoiceChatError } from './errors.js';
 import {
-  AUDIO_FILTER_PRESETS,
   audioDescription,
   deviceVideoDescription,
   videoDescription,
@@ -607,6 +606,8 @@ export class TgCallsClient {
     this.featureNativeIds.add(id);
     return id;
   }
+  /** Retire a synthetic handle once its native call is stopped; keeps the set bounded. */
+  private releaseFeatureId(id: bigint): void { this.featureNativeIds.delete(id); }
   private nativeGroupId(id: bigint): bigint { return this.viewers.get(id)?.nativeId ?? id; }
   private publicGroupId(nativeId: bigint): bigint {
     for (const [id, viewer] of this.viewers) if (viewer.nativeId === nativeId) return id;
@@ -689,8 +690,8 @@ export class TgCallsClient {
         if (!viewer.controller) viewer.controller = new BroadcastController({
           handle: viewer.nativeId, call: viewer.call, dcId: viewer.dcId,
           native: {
-            sendBroadcastPart: (handle, segment, part, status, quality, bytes) => this.ntg.sendBroadcastPart(viewer.nativeId, segment, part, status, quality, bytes as unknown as Buffer),
-            sendBroadcastTimestamp: (handle, timestamp) => this.ntg.sendBroadcastTimestamp(viewer.nativeId, timestamp),
+            sendBroadcastPart: (_handle, segment, part, status, quality, bytes) => this.ntg.sendBroadcastPart(viewer.nativeId, segment, part, status, quality, bytes as unknown as Buffer),
+            sendBroadcastTimestamp: (_handle, timestamp) => this.ntg.sendBroadcastTimestamp(viewer.nativeId, timestamp),
           },
           adapter, logger: this.opts.logger,
           rejoin: async (abort) => {
@@ -699,6 +700,7 @@ export class TgCallsClient {
             await this.recordingOperation(id, () => this.stopRecordingInner(id, 'rejoin'));
             viewer.nativeId = this.allocateFeatureId();
             await this.ntg.stop(oldNativeId);
+            this.releaseFeatureId(oldNativeId);
             if (old) await adapter.leaveGroupCall(old.call, old.ssrc).catch(() => {});
             return this.prepareViewer(id, viewer, abort);
           },
@@ -770,6 +772,7 @@ export class TgCallsClient {
         try {
           await this.ntg.stop(viewer?.nativeId ?? id);
         } catch { /* already stopped */ }
+        this.releaseFeatureId(viewer?.nativeId ?? id);
         if (active?.presentationActive) {
           try {
             await this.adapter.leavePresentationCall(active.call);
@@ -1594,6 +1597,7 @@ export class TgCallsClient {
     };
     const controller = new ConferenceController({ native, adapter: adapter as ConferenceAdapter,
       allocateNativeId: () => this.allocateFeatureId(),
+      releaseNativeId: (nativeId) => this.releaseFeatureId(nativeId),
       onMessage: (event) => this.emit('conferenceMessage', event),
       onError: (error) => this.emit('conferenceError', error) });
     this.conferenceController = controller;
@@ -2199,6 +2203,7 @@ export class TgCallsClient {
     this.groupParticipants.forEach((controller) => controller.close());
     this.groupParticipants.clear();
     this.viewers.clear();
+    this.featureNativeIds.clear();
     this.folderRecorders.clear();
     this.recordings.clear();
     this.chatAliases.clear();

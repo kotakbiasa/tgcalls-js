@@ -39,7 +39,6 @@ export class RtmpPublisher {
   private retryTimer?: ReturnType<typeof setTimeout>;
   private readyTimer?: ReturnType<typeof setTimeout>;
   private pending?: Pending;
-  private current?: Track;
   private readonly tracks: Track[] = [];
   private holding?: Track;
   get state(): RtmpPublisherState { return this.status; }
@@ -144,7 +143,6 @@ export class RtmpPublisher {
     this.observe(() => this.options.onStateChange?.(state));
   }
   private begin(track: Track, generation: number): Promise<void> {
-    this.current = track;
     const ready = new Promise<void>((resolve, reject) => { this.pending = { resolve, reject }; });
     // Auto-advance has no external awaiter; keep errors observable via onError/logger.
     void ready.catch(() => {});
@@ -208,7 +206,6 @@ export class RtmpPublisher {
       if (generation !== this.generation || this.run !== run) return;
       clearTimeout(this.readyTimer); this.run = undefined;
       if (code === 0 && mediaReady && !error) {
-        this.current = undefined;
         const next = this.tracks.shift() ?? this.holding;
         if (next) void this.begin(next, generation); else this.change('ready');
         return;
@@ -253,7 +250,7 @@ export class RtmpPublisher {
     clearTimeout(this.retryTimer); clearTimeout(this.readyTimer);
     this.pending?.reject(new RtmpPublisherError('RTMP publishing cancelled')); this.pending = undefined;
     const run = this.run;
-    this.run = undefined; this.current = undefined;
+    this.run = undefined;
     if (clearPlaylist) { this.tracks.length = 0; this.holding = undefined; }
     const paused = this.status === 'paused';
     this.change('stopped');
