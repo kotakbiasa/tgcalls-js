@@ -36,3 +36,17 @@ WebRTC membutuhkan koneksi UDP keluar. Pada host yang memblokir semua UDP:
 ## 5. Error `USER_PRIVACY_RESTRICTED` Saat `callUser()`
 
 Target pengguna membatasi siapa yang boleh menelepon mereka di pengaturan privasi Telegram. Gunakan `await tg.getCallDenialReason(user)` sebelum memanggil `callUser()` untuk mengecek alasan penolakan tanpa membunyikan dering telepon.
+
+## 6. `SIGABRT` Saat Mencari Perangkat Hardware di Linux
+
+Pada `ntgcalls` 3.0.7, `TgCallsClient.getMediaDevices()` dapat mematikan proses Node jika koneksi ke PulseAudio gagal. Exception native `MediaDeviceError: Cannot connect to pulseaudio, error=-1` mencapai `std::terminate()` tanpa diubah menjadi error JavaScript, sehingga `try/catch` tidak dapat menangkapnya.
+
+Selector nama perangkat dan `'default'` memerlukan enumerasi hardware. Pastikan server PulseAudio atau endpoint yang kompatibel tersedia sebelum mencari perangkat. `resolveDeviceMetadata()` kini melewati enumerasi ketika sudah menerima `DeviceInfo` lengkap atau string metadata JSON, termasuk pada helper audio, kamera, layar, dan speaker. Berhasil membangun deskripsi belum membuktikan perangkat tersebut bisa dibuka.
+
+Suite offline melewati enumerasi native langsung secara default. Aktifkan tes tersebut pada host dengan backend media yang berfungsi:
+
+```bash
+TGCALLS_TEST_MEDIA_DEVICES=1 node --import tsx test/devices-and-diagnostics.ts
+```
+
+Flag ini hanya mengatur tes. Pemanggilan enumerasi dari aplikasi tetap membutuhkan backend yang berfungsi; abort tanpa PulseAudio masih menjadi keterbatasan upstream.

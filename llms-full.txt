@@ -1277,6 +1277,30 @@ YouTube blocks **datacenter IPs** (cloud VMs) across all player clients. Fixes:
 - Keep the resulting StringSession secret; reuse it with `new StringSession(str)` +
   `client.connect()`.
 
+## `SIGABRT` while listing hardware devices on Linux
+
+With `ntgcalls` 3.0.7, `TgCallsClient.getMediaDevices()` can abort the Node process
+when it cannot connect to PulseAudio. The native exception is
+`MediaDeviceError: Cannot connect to pulseaudio, error=-1`; it reaches
+`std::terminate()` instead of becoming a JavaScript exception, so `try/catch`
+cannot recover from this failure.
+
+Device names and `'default'` selectors require hardware enumeration. Use a working
+PulseAudio server (or a compatible PulseAudio endpoint) when discovering local
+devices. Supplying a complete `DeviceInfo` or raw metadata JSON now skips discovery
+in `resolveDeviceMetadata()`, including the audio, camera, screen, and speaker
+helpers. Building a description does not prove the selected hardware can be opened.
+
+The offline suite skips direct native enumeration by default. To include it on a
+host with working media backends:
+
+```bash
+TGCALLS_TEST_MEDIA_DEVICES=1 node --import tsx test/devices-and-diagnostics.ts
+```
+
+This flag controls only the test; direct application calls still require a working
+backend. Native enumeration without PulseAudio remains an upstream limitation.
+
 ## Process aborts on exit
 
 `process.exit()` immediately after native use can abort during WebRTC teardown

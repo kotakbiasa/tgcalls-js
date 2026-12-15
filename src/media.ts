@@ -18,21 +18,25 @@ import type { AudioFilterPreset, AudioSource, PlaybackFilterOptions, TgCallsOpti
 export function resolveDeviceMetadata(
   kind: keyof MediaDevices,
   selector?: string | DeviceInfo,
-  devices: MediaDevices = NTgCalls.getMediaDevices(),
+  devices?: MediaDevices,
 ): string {
-  const list = devices[kind] ?? [];
   if (selector && typeof selector === 'object' && typeof selector.metadata === 'string' && selector.metadata) {
     return selector.metadata;
   }
+  const trimmed = String(selector ?? 'default').trim();
+  if (!trimmed) {
+    throw new TgCallsError(`Invalid empty ${kind} device selector`);
+  }
+  // Complete metadata does not need host device discovery (which can abort in native code).
+  if (trimmed.startsWith('{')) {
+    return trimmed;
+  }
+  const list = (devices ?? NTgCalls.getMediaDevices())[kind] ?? [];
   if (selector === undefined || selector === 'default') {
     if (list.length === 0) {
       throw new TgCallsError(`No local ${kind} hardware devices reported by ntgcalls`);
     }
     return list[0]!.metadata;
-  }
-  const trimmed = String(selector).trim();
-  if (!trimmed) {
-    throw new TgCallsError(`Invalid empty ${kind} device selector`);
   }
   const byName = list.find((d) => d.name === trimmed || d.name.toLowerCase() === trimmed.toLowerCase());
   if (byName) {

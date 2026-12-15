@@ -17,12 +17,18 @@ const { Api } = require('teleproto');
 // 1. Static native helpers (real ntgcalls)
 {
   assert.equal(TgCallsClient.nativePing(), 'pong');
-  const devices = TgCallsClient.getMediaDevices();
-  assert.ok(Array.isArray(devices.microphone));
-  assert.ok(Array.isArray(devices.speaker));
-  assert.ok(Array.isArray(devices.camera));
-  assert.ok(Array.isArray(devices.screen));
   TgCallsClient.setNativeLogLevel(LogLevel.SILENT);
+
+  // Opt in only with a working hardware backend; ntgcalls 3.0.7 can abort if PulseAudio is unavailable.
+  if (process.env.TGCALLS_TEST_MEDIA_DEVICES === '1') {
+    const devices = TgCallsClient.getMediaDevices();
+    assert.ok(Array.isArray(devices.microphone));
+    assert.ok(Array.isArray(devices.speaker));
+    assert.ok(Array.isArray(devices.camera));
+    assert.ok(Array.isArray(devices.screen));
+  } else {
+    console.log('Native hardware enumeration skipped (set TGCALLS_TEST_MEDIA_DEVICES=1 with media backends available).');
+  }
 }
 
 // 2. Device metadata resolution & MediaSource.DEVICE / DESKTOP descriptions (zero ffmpeg)
@@ -33,6 +39,13 @@ const { Api } = require('teleproto');
     camera: [{ name: 'HD Webcam', metadata: '{"id":"cam-1"}' }],
     screen: [{ name: 'Primary Monitor', metadata: '{"id":1,"display_id":0}' }],
   };
+
+  // Complete native metadata must work without enumerating host hardware.
+  assert.equal(resolveDeviceMetadata('microphone', fakeDevices.microphone[0]), '{"id":"mic-1"}');
+  assert.equal(resolveDeviceMetadata('speaker', fakeDevices.speaker[0]), '{"id":"spk-1"}');
+  assert.equal(resolveDeviceMetadata('camera', '  {"id":"cam-raw"}  '), '{"id":"cam-raw"}');
+  assert.equal(resolveDeviceMetadata('screen', '{"id":1,"display_id":0}'), '{"id":1,"display_id":0}');
+  assert.throws(() => resolveDeviceMetadata('camera', '  '), /Invalid empty camera/i);
 
   assert.equal(resolveDeviceMetadata('microphone', undefined, fakeDevices), '{"id":"mic-1"}');
   assert.equal(resolveDeviceMetadata('microphone', 'default', fakeDevices), '{"id":"mic-1"}');
@@ -143,5 +156,5 @@ const { Api } = require('teleproto');
   }
 }
 
-console.log('Hardware MediaDevices, device/desktop sources, ping(), cpuUsage(), getMediaState(), and speaker output passed.');
+console.log('Device metadata, device/desktop descriptions, ping(), cpuUsage(), getMediaState(), and speaker output checks passed.');
 process.exit(0);
