@@ -14,7 +14,7 @@ export interface SavedGroup {
   video?: { device: 'camera' | 'screen'; options: VideoOptions };
   playlist: { queue: AudioSource[]; hold: AudioSource | null };
   paused: boolean;
-  recording?: { target: string | { dir: string; video?: boolean }; segment: number };
+  recording?: { target: string | { dir: string; video?: boolean }; segment: number; baseTarget?: string | { dir: string; video?: boolean } };
 }
 
 export type DesiredGroup = Omit<SavedGroup, 'chatId'> & { chatId: string | bigint };
@@ -186,7 +186,7 @@ function savedGroup(value: unknown, allowBigInt: boolean): SavedGroup {
   if (group.kind === 'group-viewer' && (result.source !== null || result.video !== undefined
     || result.playlist.queue.length || result.playlist.hold !== null)) { return invalid('viewer.source'); }
   if (group.recording !== undefined) {
-    const recording = object(group.recording, ['target', 'segment'], 'group.recording');
+    const recording = object(group.recording, ['target', 'segment', 'baseTarget'], 'group.recording');
     let target: NonNullable<SavedGroup['recording']>['target'];
     if (typeof recording.target === 'string') { target = text(recording.target, 'recording.target'); }
     else {
@@ -196,7 +196,19 @@ function savedGroup(value: unknown, allowBigInt: boolean): SavedGroup {
         ...(folder.video !== undefined ? { video: bool(folder.video, 'recording.video') } : {}),
       };
     }
-    result.recording = { target, segment: integer(recording.segment, 0, Number.MAX_SAFE_INTEGER - 1, 'recording.segment') };
+    let baseTarget: NonNullable<SavedGroup['recording']>['baseTarget'];
+    if (recording.baseTarget !== undefined) {
+      if (typeof recording.baseTarget === 'string') { baseTarget = text(recording.baseTarget, 'recording.baseTarget'); }
+      else {
+        const folder = object(recording.baseTarget, ['dir', 'video'], 'recording.baseTarget');
+        baseTarget = {
+          dir: text(folder.dir, 'recording.baseTarget.dir'),
+          ...(folder.video !== undefined ? { video: bool(folder.video, 'recording.baseTarget.video') } : {}),
+        };
+      }
+    }
+    result.recording = { target, segment: integer(recording.segment, 0, Number.MAX_SAFE_INTEGER - 1, 'recording.segment'),
+      ...(baseTarget !== undefined ? { baseTarget } : {}) };
   }
   return result;
 }
@@ -521,10 +533,13 @@ export class ResumeController {
         if (group.recording) {
           const segment = group.recording.segment + 1;
           const previousTarget = group.recording.target;
-          const suffix = `.resume-${segment}-${randomUUID()}`;
-          const target = typeof previousTarget === 'string'
-            ? join(dirname(previousTarget), basename(previousTarget, extname(previousTarget)) + suffix + extname(previousTarget))
-            : { ...previousTarget, dir: join(previousTarget.dir, `resume-${segment}-${randomUUID()}`) };
+          // Resume into a fresh segment identity, not a name grown from the
+          // previous target: repeated resumes must not hit ENAMETOOLONG.
+          const baseTarget = group.recording.baseTarget ?? previousTarget;
+          const suffix = `-resume-${segment}-${randomUUID()}`;
+          const target = typeof baseTarget === 'string'
+            ? join(dirname(baseTarget), basename(baseTarget, extname(baseTarget)) + suffix + extname(baseTarget))
+            : { ...baseTarget, dir: join(baseTarget.dir, `resume-${segment}-${randomUUID()}`) };
           await this.ports.startRecording!(id, target, {
             segment, previousTarget, interrupted: true, noOverwrite: true,
             ...(options.signal ? { signal: options.signal } : {}),

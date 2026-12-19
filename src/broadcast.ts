@@ -153,7 +153,9 @@ export class BroadcastController {
         await this.native(() => this.options.native.sendBroadcastTimestamp(this.options.handle, timestamp));
         if (recover) {
           if (this.timestamp === work) this.timestamp = undefined;
-          await this.rejoin();
+          // Never await the recovery that drains this work's terminal reply:
+          // waiting here would close a cycle when the native reply hangs.
+          void this.rejoin().catch(error => this.report(error));
         }
       } finally {
         clearTimeout(timer);
@@ -216,13 +218,17 @@ export class BroadcastController {
     const abort = new AbortController();
     const work: Work = { abort, done: Promise.resolve() };
     this.recovery = work;
-    // Complete every active native request before the parent can tear down its handle.
+    // Complete every active native request before the parent can tear down its
+    // handle. Jobs that triggered the recovery are awaiting this very promise,
+    // so wait only on their native replies, never on their done promises.
     const replies = [...this.active.values()].map(job => {
       job.abort.abort(new BroadcastError('Broadcast membership changed'));
       return job.reply!(MediaSegmentPartStatus.RESYNC_NEEDED);
     });
     const timestamp = this.timestamp;
     timestamp?.abort.abort(new BroadcastError('Broadcast membership changed'));
+    // Drain the timestamp work's terminal native reply too; with the guard in
+    // requestTimestamp it can no longer await this recovery back (no cycle).
     if (timestamp) replies.push(timestamp.done);
     const timer = setTimeout(() => abort.abort(new BroadcastError('Broadcast fresh rejoin timeout')), this.options.requestTimeoutMs ?? 10_000);
     work.done = (async () => {

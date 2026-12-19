@@ -51,7 +51,7 @@ import type {
   VideoOptions,
 } from './types.js';
 import { createAdapter, extractSsrc, sleep } from './adapters/index.js';
-import { AlreadyInCallError, NoVoiceChatError } from './errors.js';
+import { AlreadyInCallError, ClientDisposedError, NoVoiceChatError, TgCallsError } from './errors.js';
 import {
   audioDescription,
   deviceVideoDescription,
@@ -180,6 +180,8 @@ export class TgCallsClient {
   private readonly viewers = new Map<bigint, ViewerSession>();
   private readonly featureNativeIds = new Set<bigint>();
   private readonly publishers = new Map<bigint, RtmpPublisher>();
+  /** Per-chat serialization of RTMP publisher replacement/close operations. */
+  private publisherOps?: Map<bigint, Promise<unknown>>;
   private conferenceController?: ConferenceController;
   private readonly folderRecorders = new Map<bigint, FolderRecorder>();
   private readonly recordingOperations = new Map<bigint, Promise<unknown>>();
@@ -192,9 +194,15 @@ export class TgCallsClient {
   private readonly pausedGroups = new Set<bigint>();
   private readonly groupJoinOptions = new Map<bigint, JoinOptions>();
   private readonly recordingSegments = new Map<bigint, number>();
+  /** Original recording target per chat, so resumes never grow the filename. */
+  private recordingBaseTargets?: Map<bigint, string | { dir: string; video?: boolean }>;
   private stateInitialization?: Promise<void>;
   private stateWrites: Promise<void> = Promise.resolve();
   private persistenceSuspended = 0;
+  /** Set by dispose(): in-flight joins must roll back instead of registering a call. */
+  private disposed = false;
+  /** Native connection state that failed while a join was still in flight. */
+  private readonly joinConnectFailed = new Map<bigint, ConnectionState>();
 
   constructor(opts: TgCallsOptions) {
     this.opts = { logger: { error: console.error.bind(console) }, ...opts };
@@ -226,6 +234,8 @@ export class TgCallsClient {
         startRecording: async (id, target, recordOptions) => {
           await this.startRecording(id, target);
           this.recordingSegments.set(id, recordOptions.segment);
+          // Keep the FIRST target as the base: later resumes must not grow the name.
+          if (!this.recordingBaseTargets?.has(id)) (this.recordingBaseTargets ??= new Map()).set(id, recordOptions.previousTarget);
         },
         rollback: (id) => this.leave(id),
       }, opts.restore);
@@ -335,7 +345,8 @@ export class TgCallsClient {
           playlist: { queue: (queue?.queue ?? []).map((source) => ({ ...source })), hold: queue?.hold ? { ...queue.hold } : null },
           ...(video ? { video: { device: video.device, options: { ...video.target } } } : {}),
           ...(recording ? { recording: { target: recording.mode === 'folder'
-            ? { dir: recording.path, video: recording.video } : recording.path, segment: this.recordingSegments.get(id) ?? 0 } } : {}),
+            ? { dir: recording.path, video: recording.video } : recording.path, segment: this.recordingSegments.get(id) ?? 0,
+            ...(this.recordingBaseTargets?.get(id) !== undefined ? { baseTarget: this.recordingBaseTargets.get(id) } : {}) } } : {}),
         });
       }
       await this.stateStore!.save([...this.desiredGroups.values()]);
@@ -369,6 +380,7 @@ export class TgCallsClient {
       return await this.joinInner(chatId, inputCall, joinParams, source, options);
     } catch (err) {
       // Don't leave a half-open native call or a zombie participant behind.
+      this.joinConnectFailed.delete(chatId);
       this.calls.delete(chatId);
       this.videoState.delete(chatId);
       this.ended.delete(chatId);
@@ -437,6 +449,15 @@ export class TgCallsClient {
       videoStopped: !(cameraVideo || deviceCamera),
     });
     await this.ntg.connect(chatId, connParams, false);
+    // dispose() may have completed while this join was awaiting connect:
+    // roll back instead of registering a call on a disposed client.
+    if (this.disposed) {throw new ClientDisposedError();}
+    const connectFailed = this.joinConnectFailed.get(chatId);
+    if (connectFailed !== undefined) {
+      this.joinConnectFailed.delete(chatId);
+      const reason = connectFailed === ConnectionState.FAILED ? 'native connection FAILED during join' : 'native connection CLOSED during join';
+      throw new Error(reason);
+    }
 
     let presentationActive = false;
     const wantDeviceScreen = source.kind === 'device' && (options.presentation === true || source.screen !== undefined);
@@ -544,8 +565,13 @@ export class TgCallsClient {
     let joinAttempted = false;
     try {
       await this.initializeState();
-      inputCall = await this.adapter.getGroupCall(chatId, false).catch(() => null);
+      let missingCall = false;
+      inputCall = await this.adapter.getGroupCall(chatId, false).catch(() => { missingCall = true; return null; });
       if (inputCall === null) {
+        // Distinguish an empty response (no voice chat) from a transport failure.
+        if (missingCall && options.allowCreate !== true) {
+          throw new Error('Failed to fetch the group call (transport error)');
+        }
         if (options.allowCreate !== true) {
           throw new NoVoiceChatError();
         }
@@ -567,6 +593,12 @@ export class TgCallsClient {
       if (options.paused) {await this.ntg.pause(chatId); this.pausedGroups.add(chatId);}
       this.wireNative();
       await this.ntg.connect(chatId, params, false);
+      if (this.disposed) {throw new ClientDisposedError();}
+      const idleConnectFailed = this.joinConnectFailed.get(chatId);
+      if (idleConnectFailed !== undefined) {
+        this.joinConnectFailed.delete(chatId);
+        throw new Error(idleConnectFailed === ConnectionState.FAILED ? 'native connection FAILED during join' : 'native connection CLOSED during join');
+      }
 
       const ssrc = extractSsrc(joinParams);
       this.calls.set(chatId, {
@@ -626,12 +658,14 @@ export class TgCallsClient {
     const call = await adapter.getGroupCall(id, options.allowCreate === true, true);
     const info = await adapter.getGroupCallInfo(call);
     if (!info.rtmpStream) throw new Error('Existing voice chat is not an RTMP stream');
-    const previous = this.publishers.get(id);
-    if (previous) await previous.close();
-    this.publishers.set(id, publisher);
-    try { if (options.source) await publisher.play(options.source, options.video); }
-    catch (error) { this.publishers.delete(id); await publisher.close(); throw error; }
-    return publisher;
+    return this.publisherOperation(id, async () => {
+      const previous = this.publishers.get(id);
+      if (previous) await previous.close();
+      this.publishers.set(id, publisher);
+      try { if (options.source) await publisher.play(options.source, options.video); }
+      catch (error) { this.publishers.delete(id); await publisher.close(); throw error; }
+      return publisher;
+    });
   }
 
   async getStreamRtmpUrl(chat: ChatRef): Promise<{ url: string; key: string }> {
@@ -733,12 +767,15 @@ export class TgCallsClient {
    */
   async leave(chatId: ChatRef): Promise<void> {
     const id = await this.resolveChatId(chatId);
-    const publisher = this.publishers.get(id);
-    if (publisher) { await publisher.close(); this.publishers.delete(id); }
+    await this.publisherOperation(id, async () => {
+      const publisher = this.publishers.get(id);
+      if (publisher) { await publisher.close(); this.publishers.delete(id); }
+    });
     await this.leaveResolved(id);
     this.pausedGroups.delete(id);
     this.groupJoinOptions.delete(id);
     this.recordingSegments.delete(id);
+    this.recordingBaseTargets?.delete(id);
     await this.persistGroup(id, true);
   }
 
@@ -979,7 +1016,13 @@ export class TgCallsClient {
     this.ended.delete(id);
     await this.ntg.setStreamSources(this.nativeGroupId(id), StreamMode.CAPTURE, media);
     const active = this.calls.get(id);
-    if (active) {active.source = source;}
+    if (active) {
+      active.source = source;
+      // setStreamSources REPLACES all devices: mirror what was actually sent so
+      // videoActive cannot stay true after switching to an audio-only source.
+      active.videoActive = media.camera !== undefined || media.screen !== undefined;
+      if (active.videoActive === false) {active.presentationActive = false;}
+    }
     if (this.isIdleSource(source)) {
       this.scheduleIdleTimer(id);
     } else {
@@ -1003,7 +1046,7 @@ export class TgCallsClient {
    */
   async seek(chat: ChatRef, seconds: number): Promise<void> {
     if (!Number.isFinite(seconds) || seconds < 0) {
-      throw new Error('Seek position must be a non-negative finite number of seconds');
+      throw new TgCallsError('Seek position must be a non-negative finite number of seconds');
     }
     const id = await this.resolveChatId(chat);
     const active = this.calls.get(id);
@@ -1488,6 +1531,17 @@ export class TgCallsClient {
     return result;
   }
 
+  /** Serialize per-chat RTMP publisher replacement/close so no ffmpeg is orphaned. */
+  private publisherOperation<T>(id: bigint, work: () => Promise<T>): Promise<T> {
+    this.publisherOps ??= new Map();
+    const ops = this.publisherOps;
+    const previous = ops.get(id) ?? Promise.resolve();
+    const result = previous.catch(() => {}).then(work);
+    ops.set(id, result);
+    void result.finally(() => { if (ops.get(id) === result) ops.delete(id); }).catch(() => {});
+    return result;
+  }
+
   private async stopRecordingInner(id: bigint, reason = 'stop'): Promise<string | null> {
     const info = this.recordings.get(id), folder = this.folderRecorders.get(id);
     if (!info && !folder) return null;
@@ -1605,6 +1659,15 @@ export class TgCallsClient {
     this.nativeEvents.on('subchainRequest', (id, request) => controller.onSubchainRequest(id, request));
     this.nativeEvents.on('requestParticipants', (id, request) => controller.onRequestParticipants(id, request));
     this.nativeEvents.on('updateEmojis', (id, emojis) => controller.onUpdateEmojis(id, emojis));
+    // Conference sessions must self-clean on native failure even when no public
+    // connectionChange listener exists: wire a dedicated native subscription.
+    this.nativeEvents.on('connectionChange', (nativeId, info) => {
+      if (info.state !== ConnectionState.CLOSED && info.state !== ConnectionState.FAILED) {return;}
+      const handle = controller.getHandles().find((h) => h.nativeId === nativeId);
+      if (handle) {
+        void controller.leaveConference(handle).then(() => this.emit('connectionChange', nativeId, info.state));
+      }
+    });
     this.installUpdateHandler();
     return controller;
   }
@@ -2057,6 +2120,11 @@ export class TgCallsClient {
     if (!done) {return;}
     this.ended.delete(chatId);
 
+    // Capture the track that just ended BEFORE the playlist advances: the
+    // streamEnd event must describe it, not the next track.
+    const activeBeforeAdvance = this.calls.get(chatId);
+    const endedSource = activeBeforeAdvance?.source ?? null;
+
     // Playlist takes priority: advance to the next queued/hold track instead of
     // leaving. Only auto-leave when nothing is queued.
     let advanced = false;
@@ -2067,6 +2135,11 @@ export class TgCallsClient {
     }
 
     const active = this.calls.get(chatId);
+    if (!advanced && active) {
+      // Nothing queued or hold: no track is playing anymore. Mark the call idle
+      // so enqueue() starts immediately and getCurrent() reports nothing playing.
+      active.source = { kind: 'shell', command: '' };
+    }
     const claimed = (this.eventHandlers.streamEnd?.length ?? 0) > 0;
     const willAutoLeave = !advanced && active?.autoLeave === true && !claimed;
     if (willAutoLeave) {
@@ -2076,7 +2149,7 @@ export class TgCallsClient {
     }
     this.emit('streamEnd', {
       chatId,
-      source: active?.source ?? null,
+      source: endedSource,
       willAutoLeave,
     });
   }
@@ -2086,6 +2159,12 @@ export class TgCallsClient {
     info: { state: ConnectionState },
   ): Promise<void> {
     if (info.state === ConnectionState.CLOSED || info.state === ConnectionState.FAILED) {
+      if (this.joining.has(chatId)) {
+        // A join is still in flight: record the failure so join() rolls back
+        // (native stop + LeaveGroupCall) instead of registering the call.
+        this.joinConnectFailed.set(chatId, info.state);
+        return;
+      }
       // Do not discard ActiveCall first: its call reference and SSRC are needed
       // for phone.leaveGroupCall. Notify listeners only after remote cleanup so
       // callers can safely destroy the MTProto client from the event callback.
@@ -2186,6 +2265,7 @@ export class TgCallsClient {
 
   /** Stop active calls and remove update handlers before disposing the MTProto client. */
   async dispose(options: { preserveState?: boolean } = {}): Promise<void> {
+    this.disposed = true;
     if (options.preserveState) {await this.flushState(); this.persistenceSuspended++;}
     if (this.callManager) {await this.callManager.stop(); this.callManager = null;}
     await Promise.all([...this.publishers.values()].map((publisher) => publisher.close()));

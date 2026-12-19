@@ -125,6 +125,8 @@ function validateChain(update: Chain): void {
 export class ConferenceController {
   private readonly sessions = new Map<ConferenceHandle, Session>();
   private readonly nativeSessions = new Map<bigint, Session>();
+  /** Set by dispose(): pending create/join operations must not complete afterwards. */
+  private disposed = false;
   constructor(private readonly ports: {
     native: NativeConferencePort; adapter: ConferenceAdapter;
     /** Facade must reserve a fresh ID across group/P2P/conference and every generation. */
@@ -265,7 +267,7 @@ export class ConferenceController {
     return s;
   }
   private active(s: Session): void {
-    if (s.stopped || s.abort.signal.aborted || s.options.signal?.aborted) throw new ConferenceProtocolError('Conference operation cancelled');
+    if (this.disposed || s.stopped || s.abort.signal.aborted || s.options.signal?.aborted) throw new ConferenceProtocolError('Conference operation cancelled');
   }
   private rpc<T>(s: Session, work: (signal: AbortSignal) => Promise<T>, late?: (value: T) => Promise<void>): Promise<T> {
     this.active(s);
@@ -673,6 +675,7 @@ export class ConferenceController {
   }
   async leaveConference(handle: ConferenceHandle): Promise<void> { await this.cleanup(this.session(handle)); }
   async dispose(): Promise<void> {
+    this.disposed = true;
     const results = await Promise.allSettled([...this.nativeSessions.values()].map((s) => this.cleanup(s)));
     const errors = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected').map((r) => r.reason);
     if (errors.length) throw new AggregateError(errors, 'Conference cleanup failed');

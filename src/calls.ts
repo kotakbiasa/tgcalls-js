@@ -150,6 +150,10 @@ export class P2PCallManager {
   private readonly debug: boolean;
   /** Normalized `record` option (null when recording is off). */
   private readonly rec: NormalizedRecord | null;
+  /** Record targets reserved by in-flight outgoing calls (before their session exists). */
+  private readonly reservedRecordTargets = new Set<string>();
+  /** Set by stop(): late onIncoming decisions must not accept new calls. */
+  private stopped = false;
 
   constructor(
     private readonly ntg: NTgCalls,
@@ -166,6 +170,7 @@ export class P2PCallManager {
 
   /** Start listening for incoming P2P calls. */
   start(): void {
+    this.stopped = false;
     const a = this.adapter;
     if (!a.installCallHandler || !a.getDhConfig || !a.acceptCall || !a.sendSignalingData || !a.discardCall) {
       throw new Error('This MTProto adapter does not support P2P calls (need a GramJS/teleproto or mtcute client with the phone.* methods).');
@@ -219,6 +224,7 @@ export class P2PCallManager {
 
   /** Stop listening and tear down any active P2P calls. */
   async stop(): Promise<void> {
+    this.stopped = true;
     this.stopHandler?.();
     this.stopHandler = null;
     for (const unsubscribe of this.nativeSubscriptions.splice(0)) {unsubscribe();}
@@ -237,6 +243,9 @@ export class P2PCallManager {
   private assertRecordingTargetAvailable(record: NormalizedRecord | null): void {
     if (!record) {return;}
     const target = path.resolve(record.outPath);
+    if (this.reservedRecordTargets.has(target)) {
+      throw new Error(`Recording target is already in use: ${target}`);
+    }
     for (const session of this.sessions.values()) {
       if (session.recordOptions && path.resolve(session.recordOptions.outPath) === target) {
         throw new Error(`Recording target is already in use: ${target}`);
@@ -293,6 +302,11 @@ export class P2PCallManager {
     let allowed = accept;
     if (this.opts.onIncoming) {
       allowed = await this.opts.onIncoming({ userId: peerId, callId });
+    }
+    // stop() may have run while onIncoming was deciding: never accept after it.
+    if (this.stopped) {
+      await this.adapter.discardCall!(callId, accessHash, 0, undefined, 0n).catch(() => {});
+      return;
     }
     if (!allowed) {
       await this.adapter.discardCall!(callId, accessHash, 0, undefined, 0n);
@@ -384,11 +398,15 @@ export class P2PCallManager {
   async call(userId: bigint, opts: OutgoingCallOptions = {}): Promise<bigint> {
     const wantVideo = Boolean(opts.video);
     const recordOptions = opts.record === undefined ? this.rec : normalizeRecord(opts.record);
-    this.assertRecordingTargetAvailable(recordOptions);
     if (this.findByPeer(userId)) {throw new Error(`A P2P call with peer ${userId} is already active`);}
     if (!this.adapter.requestCall || !this.adapter.confirmCall) {
       throw new Error('This MTProto adapter cannot place outgoing calls (missing phone.requestCall / phone.confirmCall).');
     }
+    // Reserve the recording target only after every check that cannot await,
+    // and keep it reserved until the call's native id is registered.
+    this.assertRecordingTargetAvailable(recordOptions);
+    const reservedTarget = recordOptions ? path.resolve(recordOptions.outPath) : null;
+    if (reservedTarget !== null) {this.reservedRecordTargets.add(reservedTarget);}
     const mediaOpts = { client: {} as never, ffmpegPath: this.opts.ffmpegPath, ffprobePath: this.opts.ffprobePath } as TgCallsOptions;
     let nativeCreated = false;
     try {
@@ -423,9 +441,11 @@ export class P2PCallManager {
         p2pStarted: false, connInit: false, playbackConfigured: false, finalized: false,
         queue: [], startedAt: Date.now(), recordOptions,
       });
+      if (reservedTarget !== null) {this.reservedRecordTargets.delete(reservedTarget);}
       if (this.debug) { this.log.error('[p2p] outgoing callId=%s gAHash.len=%s video=%s', String(callId), String(gAHash?.length), String(wantVideo)); }
       return callId;
     } catch (err) {
+      if (reservedTarget !== null) {this.reservedRecordTargets.delete(reservedTarget);}
       if (nativeCreated) {
         try { await this.ntg.stop(userId); } catch { /* best-effort */ }
       }
@@ -550,24 +570,29 @@ export class P2PCallManager {
     if (s.closing) {return s.closing;}
     this.sessions.delete(s.callId);
     s.closing = (async () => {
-      // Close the recorder writer first so ffmpeg finalizes the container.
-      if (s.recordOptions) {
-        try { await this.ntg.setStreamSources(s.peerId, StreamMode.PLAYBACK, {}); } catch { /* best-effort */ }
-      }
-      try { await this.ntg.stop(s.peerId); } catch { /* best-effort */ }
-      await this.finalizeRecording(s, reason, opts.error);
-      if (opts.discardRemote) {
-        const duration = Math.max(0, Math.floor((Date.now() - s.startedAt) / 1000));
-        try {
-          await this.adapter.discardCall!(s.callId, s.accessHash, duration, opts.discardReason, 0n);
-        } catch (error) {
-          if (reason === 'stop') {
-            this.log.error('[tgcalls-js] remote hangup failed:', error);
+      // Every step is best-effort: one failure must not skip recorder finalization
+      // or the remote discard.
+      try {
+        // Close the recorder writer first so ffmpeg finalizes the container.
+        if (s.recordOptions) {
+          try { await this.ntg.setStreamSources(s.peerId, StreamMode.PLAYBACK, {}); } catch { /* best-effort */ }
+        }
+        try { await this.ntg.stop(s.peerId); } catch { /* best-effort */ }
+      } finally {
+        try { await this.finalizeRecording(s, reason, opts.error); } catch (error) { this.log.error('[tgcalls-js] recording finalize failed:', error); }
+        if (opts.discardRemote) {
+          const duration = Math.max(0, Math.floor((Date.now() - s.startedAt) / 1000));
+          try {
+            await this.adapter.discardCall!(s.callId, s.accessHash, duration, opts.discardReason, 0n);
+          } catch (error) {
+            if (reason === 'stop') {
+              this.log.error('[tgcalls-js] remote hangup failed:', error);
+            }
           }
         }
+        // ntg.stop() does not emit a CLOSED transition, so tell consumers explicitly.
+        this.emitState?.(s.peerId, ConnectionState.CLOSED);
       }
-      // ntg.stop() does not emit a CLOSED transition, so tell consumers explicitly.
-      this.emitState?.(s.peerId, ConnectionState.CLOSED);
     })();
     return s.closing;
   }

@@ -163,6 +163,7 @@ test('broadcast timestamp membership errors receive zero before a bounded fresh 
   });
   adapter.getStreamChannels = async () => { throw new Error('GROUPCALL_FORBIDDEN'); };
   await controller.requestTimestamp();
+  await new Promise((r) => setTimeout(r, 20)); // recovery runs asynchronously from the timestamp work
   assert.equal(rejoins, 1);
   adapter.getStreamChannels = async (call, dc) => {
     assert.strictEqual(call, nextCall); assert.equal(dc, 5);

@@ -170,7 +170,9 @@ export function normalizeParticipantList(
     const isMin = Boolean(p.min);
     const left = Boolean(p.left);
     const self = isMin && cached !== undefined ? Boolean(p.self || cached.self) : Boolean(p.self);
-    const muted = p.muted !== undefined ? Boolean(p.muted) : Boolean(cached?.muted);
+    // Full constructors carry every flag: absent muted means false. Only min
+    // updates may inherit the last known value from the cache.
+    const muted = p.muted !== undefined ? Boolean(p.muted) : (isMin ? Boolean(cached?.muted) : false);
     const versioned = Boolean(p.versioned);
     const justJoined = Boolean(p.justJoined ?? p.just_joined);
     const video = p.video !== undefined ? normalizeParticipantVideo(p.video) : undefined;

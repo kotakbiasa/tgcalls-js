@@ -22,6 +22,13 @@ export class MediaDependencyError extends TgCallsError {
   }
 }
 
+/** The client was disposed while an operation was still in flight. */
+export class ClientDisposedError extends TgCallsError {
+  constructor() {
+    super('TgCallsClient was disposed before the operation completed');
+  }
+}
+
 /** join()/joinIdle() called while already in a call (or mid-join) in that chat. */
 export class AlreadyInCallError extends TgCallsError {
   readonly chatId: bigint;
