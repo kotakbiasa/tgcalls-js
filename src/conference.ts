@@ -48,8 +48,8 @@ export interface ConferenceAdapter {
 /** Router subscription belongs to the facade. Bytes here reflect the actual NAPI ABI, not upstream typings. */
 export interface NativeConferencePort {
   createP2pCall(id: bigint): Promise<void>;
-  initConference(id: bigint, selfUserId: bigint, lastBlock: number[] | null): Promise<ConferenceJoin>;
-  applyBlocks(id: bigint, subchain: number, nextOffset: number, blocks: number[][], fromShortPoll: boolean): Promise<void>;
+  initConference(id: bigint, selfUserId: bigint, lastBlock: Uint8Array | number[] | null): Promise<ConferenceJoin>;
+  applyBlocks(id: bigint, subchain: number, nextOffset: number, blocks: Uint8Array[], fromShortPoll: boolean): Promise<void>;
   finishSubchainRequest(id: bigint, subchain: number): Promise<void>;
   connect(id: bigint, params: string, isPresentation: boolean): Promise<void>;
   stop(id: bigint): Promise<void>;
@@ -104,6 +104,8 @@ interface Session {
   nativeCreated: boolean; member: boolean; abort: AbortController; options: ConferenceOptions;
   tail: Promise<unknown>; leaving?: Promise<void>; seen: [Map<number, string>, Map<number, string>];
   participants: Map<bigint, ConferenceParticipant>; participantVersion: number;
+  /** Original join reference (slug/invite message) usable before membership is granted. */
+  joinRef?: ConferenceRef;
   videos: Map<string, { userId: bigint; groups: string }>;
   detachAbort?: () => void;
   outbound: Buffer[]; applying: number; emoji: string | null; verificationPending: boolean;
@@ -200,7 +202,7 @@ export class ConferenceController {
     if (!self.authorized || self.isBot || self.userId <= 0n) fail('Conference requires an authorized user session');
     const info = await this.ports.adapter.getConferenceInfo(ref, options.signal);
     if (!info.conference) fail('The reference is not a conference');
-    const s = this.newSession(self.userId, options); s.info = info;
+    const s = this.newSession(self.userId, options); s.info = info; s.joinRef = ref;
     try {
       await this.joinExisting(s);
       return s.handle;
@@ -211,19 +213,25 @@ export class ConferenceController {
     const options = s.options;
     for (let attempt = 0; attempt < 3; attempt++) {
       this.active(s);
-        const result = await this.rpc(s, (signal) => this.ports.adapter.getChainBlocks(info.call, 0, -1, 1, signal));
+        const result = await this.rpc(s, (signal) => this.ports.adapter.getChainBlocks(s.joinRef ?? info.call, 0, -1, 100, signal));
         this.active(s);
         const main = chains(result).filter((update) => update.callId === info.id && update.subchain === 0);
         main.forEach(validateChain);
         const lastBlock = main.at(-1)?.blocks.at(-1);
         if (!lastBlock) fail('No main server block available for conference join');
+        // ntgcalls 4.0.0-rc02 validates the local chain from block 0: the native
+        // session needs the pre-join main-chain prefix together with the join
+        // block, otherwise it stays at height 0 and never verifies the epoch.
+        const prejoinMain = main.flatMap((update) => update.blocks);
+        const prejoinHeight = main.at(-1)?.nextOffset ?? 0;
         const join = await this.prepare(s, lastBlock);
         try {
-          const joined = await this.rpc(s, (signal) => this.ports.adapter.joinConference(info.call, join, {
+          const joinCall = s.joinRef ?? info.call;
+          const joined = await this.rpc(s, (signal) => this.ports.adapter.joinConference(joinCall, join, {
             muted: options.muted ?? true, videoStopped: options.videoStopped ?? true, signal,
           }), (late) => this.ports.adapter.leaveConference(late.info.call, s.source));
           if (joined.info.id !== info.id) fail('Conference join returned a different call');
-          await this.completeJoin(s, joined);
+          await this.completeJoin(s, joined, { blocks: prejoinMain, nextOffset: prejoinHeight });
           return;
         } catch (error) {
           const code = String((error as any)?.errorMessage ?? (error as any)?.code ?? (error as any)?.message ?? '');
@@ -310,7 +318,7 @@ export class ConferenceController {
   private async prepare(s: Session, lastBlock: Buffer | null): Promise<ConferenceJoin> {
     this.active(s);
     await this.ports.native.createP2pCall(s.nativeId); s.nativeCreated = true;
-    const join = await this.ports.native.initConference(s.nativeId, s.selfUserId, lastBlock ? Array.from(lastBlock) : null);
+    const join = await this.ports.native.initConference(s.nativeId, s.selfUserId, lastBlock ? Buffer.from(lastBlock) : null);
     this.active(s);
     if (join.publicKey.length !== 32 || join.block.length < 4 || Buffer.from(join.block).readUInt32LE() !== 0x639a3db6) fail('Invalid native conference join material');
     let payload: any;
@@ -321,13 +329,17 @@ export class ConferenceController {
     this.active(s);
     return { payload: join.payload, publicKey: Buffer.from(join.publicKey), block: Buffer.from(join.block) };
   }
-  private async completeJoin(s: Session, result: ConferenceResult): Promise<void> {
+  private async completeJoin(
+    s: Session,
+    result: ConferenceResult,
+    bootstrapMain?: { blocks: Buffer[]; nextOffset: number },
+  ): Promise<void> {
     s.info = result.info; s.member = true;
     this.active(s);
     if (!result.info.conference || !result.connectionParams) fail('Expected conference connection response');
     const mainEcho = chains(result.updates).filter((update) => update.callId === result.info.id && update.subchain === 0);
     if (!mainEcho.some((update) => update.blocks.length > 0)) fail('Missing main server echo in conference join');
-    await this.consume(s, result.updates, 'join-response');
+    await this.consume(s, result.updates, 'join-response', bootstrapMain);
     if (!s.joined) fail('Conference join response did not bootstrap both subchains');
     await this.ports.native.connect(s.nativeId, result.connectionParams, false);
     this.active(s);
@@ -335,15 +347,29 @@ export class ConferenceController {
     while (s.outbound.length) await this.broadcast(s, s.outbound.shift()!);
     this.armPoll(s);
   }
-  private async consume(s: Session, value: unknown, origin: 'join-response' | 'passive' | 'poll-response'): Promise<void> {
+  private async consume(
+    s: Session,
+    value: unknown,
+    origin: 'join-response' | 'passive' | 'poll-response',
+    bootstrapMain?: { blocks: Buffer[]; nextOffset: number },
+  ): Promise<void> {
     if (!s.info || s.stopped || (!s.joined && origin !== 'join-response')) return;
     for (const update of chains(value)) {
       if (update.callId !== s.info.id) continue;
       validateChain(update);
-      const start = update.nextOffset - update.blocks.length;
+      const serverStart = update.nextOffset - update.blocks.length;
+      const mergeBootstrap =
+        origin === 'join-response' &&
+        update.subchain === 0 &&
+        update.blocks.length > 0 &&
+        bootstrapMain !== undefined &&
+        bootstrapMain.blocks.length === bootstrapMain.nextOffset &&
+        bootstrapMain.nextOffset === serverStart;
+      const blocks = mergeBootstrap ? [...bootstrapMain.blocks, ...update.blocks] : update.blocks;
+      const start = update.nextOffset - blocks.length;
       const seen = s.seen[update.subchain];
-      const fingerprints = update.blocks.map((block) => createHash('sha256').update(block).digest('hex'));
-      for (let index = 0; index < update.blocks.length; index++) {
+      const fingerprints = blocks.map((block) => createHash('sha256').update(block).digest('hex'));
+      for (let index = 0; index < blocks.length; index++) {
         const previous = seen.get(start + index);
         if (previous && previous !== fingerprints[index]) fail('Conflicting block at an accepted offset');
       }
@@ -354,18 +380,18 @@ export class ConferenceController {
           this.scheduleGap(s, update.subchain); continue;
         }
         skip = Math.max(0, s.nextOffset[update.subchain] - start);
-        if (skip >= update.blocks.length) continue;
+        if (skip >= blocks.length) continue;
       }
-      if (update.subchain === 0 && update.blocks.length > skip) {
+      if (update.subchain === 0 && blocks.length > skip) {
         s.emoji = null; s.verificationPending = true; this.armPoll(s);
       }
       s.applying++;
       try {
         await this.ports.native.applyBlocks(s.nativeId, update.subchain, update.nextOffset,
-          update.blocks.slice(skip).map((block) => Array.from(block)), origin === 'poll-response');
+          blocks.slice(skip), origin === 'poll-response');
       } finally { s.applying--; }
       this.active(s);
-      for (let index = skip; index < update.blocks.length; index++) seen.set(start + index, fingerprints[index]);
+      for (let index = skip; index < blocks.length; index++) seen.set(start + index, fingerprints[index]);
       while (seen.size > 1024) seen.delete(seen.keys().next().value!);
       s.nextOffset[update.subchain] = update.nextOffset;
       s.joined = s.nextOffset.every((offset) => offset >= 0);

@@ -109,7 +109,7 @@ test('create uses a native P2P placeholder, joins conference with native public 
   assert.equal(request.params.data, '{"ssrc":-123}');
   assert.equal(request.block.readUInt32LE(), 0x639a3db6);
   const apply = f.trace.find((entry) => entry.method === 'native.applyBlocks')!;
-  assert(Array.isArray(apply.args[3]) && Array.isArray(apply.args[3][0]));
+  assert(Array.isArray(apply.args[3]) && apply.args[3][0] instanceof Uint8Array);
   assert.equal(Buffer.from(apply.args[3][0]).readUInt32LE(), 0x639a3db7, 'server constructor stays intact');
   assert.deepEqual(c.getState(handle).nextOffset, [1, 0]);
   assert.equal(c.getState(handle).joined, true);
@@ -146,14 +146,14 @@ test('join resolves slug or invite-message, seeds only initConference from lates
     assert.equal(init.length, 2);
     assert.notEqual(init[0].args[0], init[1].args[0], 'conflict requires a new native handle/session');
     for (const item of init) {
-      assert(Array.isArray(item.args[2]));
+      assert(item.args[2] instanceof Uint8Array);
       assert.equal(Buffer.from(item.args[2]).readUInt32LE(), 0x639a3db7);
     }
     const fetches = f.trace.filter((entry) => entry.method === 'phone.getGroupCallChainBlocks');
     assert.equal(fetches.length, 2);
     assert.equal(fetches[0].args[0].subChainId, 0);
     assert.equal(fetches[0].args[0].offset, -1);
-    assert.equal(fetches[0].args[0].limit, 1);
+    assert.equal(fetches[0].args[0].limit, 100);
     assert.deepEqual(f.trace.find((entry) => entry.method === 'phone.getGroupCall')!.args[0], ref);
     assert.equal(f.trace.filter((entry) => entry.method === 'native.applyBlocks' && entry.args[1] === 0).length, 1, 'prejoin fetch never applies blocks');
     assert.equal(f.trace.filter((entry) => entry.method === 'native.stop').length, 1);
@@ -165,6 +165,30 @@ test('join resolves slug or invite-message, seeds only initConference from lates
   await assert.rejects(() => c.joinConference({ slug: 'fixture_slug' }), /retry limit/i);
   assert.equal(f.trace.filter((entry) => entry.method === 'native.initConference').length, 3, 'bounded to three attempts');
   assert.equal(f.trace.filter((entry) => entry.method === 'native.stop').length, 3);
+});
+
+test('join via slug applies the pre-join main-chain prefix together with the join echo (ntgcalls 4 chain bootstrap)', async () => {
+  const f = fixture();
+  const genesis = block(0x639a3db7, 4);
+  const joinEcho = block(0x639a3db7, 5);
+  f.adapter.getChainBlocks = async (call, subChainId, offset) => {
+    f.record('phone.getGroupCallChainBlocks', { call, subChainId, offset });
+    return updates(chain(0, 1, offset === -1 ? [genesis] : []));
+  };
+  f.adapter.joinConference = async (call, join, options) => {
+    f.record('phone.joinGroupCall', { call, join, options });
+    return { info: CALL, connectionParams: '{"transport":"fixture"}', updates: updates(chain(0, 2, [joinEcho]), chain(1, 0, [])) };
+  };
+  const c = f.controller();
+  const handle = await c.joinConference({ slug: 'fixture_slug' });
+  const joinCall = f.trace.find((entry) => entry.method === 'phone.joinGroupCall')!.args[0].call;
+  assert.deepEqual(joinCall, { slug: 'fixture_slug' }, 'non-members must join with the slug reference');
+  const appliedMain = f.trace.filter((entry) => entry.method === 'native.applyBlocks' && entry.args[1] === 0);
+  assert.equal(appliedMain.length, 1);
+  assert.equal(appliedMain[0].args[2], 2);
+  assert.deepEqual(appliedMain[0].args[3], [genesis, joinEcho], 'join echo is applied after the pre-join main prefix');
+  assert.deepEqual(c.getState(handle).nextOffset, [2, 0]);
+  await c.leaveConference(handle);
 });
 
 test('chain updates ignore prejoin passive data, dedupe virtual offsets, preserve server bytes, and reject constructor tampering before native', async () => {
@@ -186,7 +210,7 @@ test('chain updates ignore prejoin passive data, dedupe virtual offsets, preserv
   ));
   const applied = f.trace.filter((entry) => entry.method === 'native.applyBlocks');
   assert.equal(applied.length, 2);
-  assert.deepEqual(applied[0].args[3], [Array.from(main)], 'duplicate offset zero is skipped');
+  assert.deepEqual(applied[0].args[3], [main], 'duplicate offset zero is skipped');
   assert.equal(applied[0].args[4], false);
   assert.deepEqual(c.getState(handle).nextOffset, [2, 2]);
   await c.onServerUpdates(updates(chain(0, 2, [main])));

@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Conference participant removal + implicit rekey (`ntgcalls >= 4.0.0-rc02`, #21):** `removeConferenceParticipants(handle, users, { kick?, onlyLeft? })` uses native `createRemoveBlock` and `phone.deleteConferenceCallParticipants` on both GramJS/teleproto and mtcute adapters, returning `{ userIds, blockBytes, onlyLeft, kick }`; `getE2eParticipants(handle)` and `getConferenceCapabilities().e2eParticipants` expose native E2E membership. Explicit `rekeyConference` remains upstream-pending; removal rotates the E2E epoch/key through the signed chain block.
+- **Conference join fixes for `ntgcalls >= 4.0.0-rc02`:** non-members join via their original slug/invite reference (`phone.getGroupCallChainBlocks` / `phone.joinGroupCall` reject a resolved `inputGroupCall` before membership), and the pre-join main-chain prefix is applied together with the join echo so the native E2E chain starts at height 2 (verified live: create → slug join → `removeConferenceParticipants` → remaining member rekeys with a new fingerprint and removed member is rejected).
 - **Upgrade `ntgcalls` to `4.0.0-rc02`:** adapted N-API `Uint8Array` bytes (`signalingData`, `initExchange`/`acceptCall`, `signalingData`/`sendExternalFrame`), added `Codec`/`keyframe` to external `FrameData`, and set explicit `Format.PCM`/`Format.I420` on SHELL audio/video descriptions (rc02 removed `MediaSource.FFMPEG`).
 
 ## 0.4.0 (2026-11-24)

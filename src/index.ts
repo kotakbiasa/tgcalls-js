@@ -1649,6 +1649,12 @@ export class TgCallsClient {
       ...(typeof ntgAny.decryptMessage === 'function'
         ? { decryptMessage: (id: bigint, userId: bigint, data: number[]) => ntgAny.decryptMessage(id, userId, data) }
         : {}),
+      ...(typeof ntgAny.createRemoveBlock === 'function'
+        ? { createRemoveBlock: (id: bigint, userIds: bigint[]) => ntgAny.createRemoveBlock(id, userIds) }
+        : {}),
+      ...(typeof ntgAny.getE2eParticipants === 'function'
+        ? { getE2eParticipants: (id: bigint) => ntgAny.getE2eParticipants(id) }
+        : {}),
     };
     const controller = new ConferenceController({ native, adapter: adapter as ConferenceAdapter,
       allocateNativeId: () => this.allocateFeatureId(),
