@@ -153,7 +153,7 @@ test('join resolves slug or invite-message, seeds only initConference from lates
     assert.equal(fetches.length, 2);
     assert.equal(fetches[0].args[0].subChainId, 0);
     assert.equal(fetches[0].args[0].offset, -1);
-    assert.equal(fetches[0].args[0].limit, 100);
+    assert.equal(fetches[0].args[0].limit, 1);
     assert.deepEqual(f.trace.find((entry) => entry.method === 'phone.getGroupCall')!.args[0], ref);
     assert.equal(f.trace.filter((entry) => entry.method === 'native.applyBlocks' && entry.args[1] === 0).length, 1, 'prejoin fetch never applies blocks');
     assert.equal(f.trace.filter((entry) => entry.method === 'native.stop').length, 1);
@@ -167,7 +167,7 @@ test('join resolves slug or invite-message, seeds only initConference from lates
   assert.equal(f.trace.filter((entry) => entry.method === 'native.stop').length, 3);
 });
 
-test('join via slug applies the pre-join main-chain prefix together with the join echo (ntgcalls 4 chain bootstrap)', async () => {
+test('join via slug bootstraps the rc02 native chain from the join echo as a short-poll snapshot', async () => {
   const f = fixture();
   const genesis = block(0x639a3db7, 4);
   const joinEcho = block(0x639a3db7, 5);
@@ -186,7 +186,8 @@ test('join via slug applies the pre-join main-chain prefix together with the joi
   const appliedMain = f.trace.filter((entry) => entry.method === 'native.applyBlocks' && entry.args[1] === 0);
   assert.equal(appliedMain.length, 1);
   assert.equal(appliedMain[0].args[2], 2);
-  assert.deepEqual(appliedMain[0].args[3], [genesis, joinEcho], 'join echo is applied after the pre-join main prefix');
+  assert.deepEqual(appliedMain[0].args[3], [joinEcho], 'only the join echo is applied, not the creator genesis');
+  assert.equal(appliedMain[0].args[4], true, 'join echo must use the short-poll bootstrap path for ntgcalls 4');
   assert.deepEqual(c.getState(handle).nextOffset, [2, 0]);
   await c.leaveConference(handle);
 });

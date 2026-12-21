@@ -213,17 +213,12 @@ export class ConferenceController {
     const options = s.options;
     for (let attempt = 0; attempt < 3; attempt++) {
       this.active(s);
-        const result = await this.rpc(s, (signal) => this.ports.adapter.getChainBlocks(s.joinRef ?? info.call, 0, -1, 100, signal));
+        const result = await this.rpc(s, (signal) => this.ports.adapter.getChainBlocks(s.joinRef ?? info.call, 0, -1, 1, signal));
         this.active(s);
         const main = chains(result).filter((update) => update.callId === info.id && update.subchain === 0);
         main.forEach(validateChain);
         const lastBlock = main.at(-1)?.blocks.at(-1);
         if (!lastBlock) fail('No main server block available for conference join');
-        // ntgcalls 4.0.0-rc02 validates the local chain from block 0: the native
-        // session needs the pre-join main-chain prefix together with the join
-        // block, otherwise it stays at height 0 and never verifies the epoch.
-        const prejoinMain = main.flatMap((update) => update.blocks);
-        const prejoinHeight = main.at(-1)?.nextOffset ?? 0;
         const join = await this.prepare(s, lastBlock);
         try {
           const joinCall = s.joinRef ?? info.call;
@@ -231,7 +226,7 @@ export class ConferenceController {
             muted: options.muted ?? true, videoStopped: options.videoStopped ?? true, signal,
           }), (late) => this.ports.adapter.leaveConference(late.info.call, s.source));
           if (joined.info.id !== info.id) fail('Conference join returned a different call');
-          await this.completeJoin(s, joined, { blocks: prejoinMain, nextOffset: prejoinHeight });
+          await this.completeJoin(s, joined);
           return;
         } catch (error) {
           const code = String((error as any)?.errorMessage ?? (error as any)?.code ?? (error as any)?.message ?? '');
@@ -329,17 +324,13 @@ export class ConferenceController {
     this.active(s);
     return { payload: join.payload, publicKey: Buffer.from(join.publicKey), block: Buffer.from(join.block) };
   }
-  private async completeJoin(
-    s: Session,
-    result: ConferenceResult,
-    bootstrapMain?: { blocks: Buffer[]; nextOffset: number },
-  ): Promise<void> {
+  private async completeJoin(s: Session, result: ConferenceResult): Promise<void> {
     s.info = result.info; s.member = true;
     this.active(s);
     if (!result.info.conference || !result.connectionParams) fail('Expected conference connection response');
     const mainEcho = chains(result.updates).filter((update) => update.callId === result.info.id && update.subchain === 0);
     if (!mainEcho.some((update) => update.blocks.length > 0)) fail('Missing main server echo in conference join');
-    await this.consume(s, result.updates, 'join-response', bootstrapMain);
+    await this.consume(s, result.updates, 'join-response');
     if (!s.joined) fail('Conference join response did not bootstrap both subchains');
     await this.ports.native.connect(s.nativeId, result.connectionParams, false);
     this.active(s);
@@ -351,21 +342,12 @@ export class ConferenceController {
     s: Session,
     value: unknown,
     origin: 'join-response' | 'passive' | 'poll-response',
-    bootstrapMain?: { blocks: Buffer[]; nextOffset: number },
   ): Promise<void> {
     if (!s.info || s.stopped || (!s.joined && origin !== 'join-response')) return;
     for (const update of chains(value)) {
       if (update.callId !== s.info.id) continue;
       validateChain(update);
-      const serverStart = update.nextOffset - update.blocks.length;
-      const mergeBootstrap =
-        origin === 'join-response' &&
-        update.subchain === 0 &&
-        update.blocks.length > 0 &&
-        bootstrapMain !== undefined &&
-        bootstrapMain.blocks.length === bootstrapMain.nextOffset &&
-        bootstrapMain.nextOffset === serverStart;
-      const blocks = mergeBootstrap ? [...bootstrapMain.blocks, ...update.blocks] : update.blocks;
+      const blocks = update.blocks;
       const start = update.nextOffset - blocks.length;
       const seen = s.seen[update.subchain];
       const fingerprints = blocks.map((block) => createHash('sha256').update(block).digest('hex'));
@@ -387,8 +369,14 @@ export class ConferenceController {
       }
       s.applying++;
       try {
+        // ntgcalls 4.0.0-rc02 needs the join echo as a short-poll style bootstrap:
+        // a non-member cannot fetch the full main chain, and applying only the
+        // join block as a normal block leaves the fresh session waiting at height 0
+        // (or applying genesis first permanently fails it). Short-poll apply lets
+        // native adopt the server join block as its initial chain snapshot.
+        const fromShortPoll = origin === 'poll-response' || (origin === 'join-response' && s.joinRef !== undefined);
         await this.ports.native.applyBlocks(s.nativeId, update.subchain, update.nextOffset,
-          blocks.slice(skip), origin === 'poll-response');
+          blocks.slice(skip), fromShortPoll);
       } finally { s.applying--; }
       this.active(s);
       for (let index = skip; index < blocks.length; index++) seen.set(start + index, fingerprints[index]);
