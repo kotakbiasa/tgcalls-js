@@ -89,7 +89,7 @@ YouTube blocks **datacenter IPs** (cloud VMs) across all player clients. Fixes:
 
 ## `SIGABRT` while listing hardware devices on Linux
 
-With `ntgcalls` 3.0.7, `TgCallsClient.getMediaDevices()` can abort the Node process
+Observed with `ntgcalls` 3.0.7, `TgCallsClient.getMediaDevices()` can abort the Node process
 when it cannot connect to PulseAudio. The native exception is
 `MediaDeviceError: Cannot connect to pulseaudio, error=-1`; it reaches
 `std::terminate()` instead of becoming a JavaScript exception, so `try/catch`

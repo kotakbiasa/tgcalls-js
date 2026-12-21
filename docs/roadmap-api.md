@@ -74,7 +74,7 @@ The publisher uses ffmpeg H.264/AAC in FLV. State is `ready`, `starting`, `publi
 
 `joinStreamMode(chat,{requireStream:true})` joins muted with the original native payload, downloads segments from the exact media DC and supplies replies to the native decoder. If the server selects RTC it rolls back and rejects. Set `requireStream:false` to explicitly allow RTC. There is no invented MTProto flag that forces STREAM mode. `broadcastError` reports failed downloads/recovery. Native broadcast download callbacks are separate from RTMP uploading.
 
-## Experimental conference core
+## Conference core (experimental)
 
 ```ts
 const handle = await tg.createConference({ source: { kind: 'file', path: './tone.mp3' } });
@@ -88,7 +88,7 @@ await tg.leaveConference(handle);
 
 `ConferenceRef` is `{slug}`, `{inviteMessageId}` or `{id,accessHash}`. `ConferenceHandle` is distinct from a group `ChatRef`; its native ID follows a fresh generation on recovery. Options include source, video, muted, videoStopped and cancellation signal. Capture is installed after native conference initialization. Private native keys and signed blocks are never synthesized by the wrapper.
 
-`activeConferences()` lists active handles. `conferenceError` reports asynchronous chain/poll failures. `getEmojiFingerprint(handle)` returns a native display value or null while pending; it is not an attestation of chain health or current cryptographic conformance.
+`activeConferences()` lists active handles. `conferenceError` reports asynchronous chain/poll failures. The core lifecycle (create, join, invites, chain sync, emoji fingerprint) is live-verified with two accounts on `ntgcalls@4.0.0-rc02`; full security conformance and explicit rekey remain open. `getEmojiFingerprint(handle)` returns a native display value or null while pending; it is not an attestation of chain health or current cryptographic conformance.
 
 On `ntgcalls@3.0.7`, `removeConferenceParticipants`, `getE2eParticipants`, `rekeyConference`, and `sendConferenceMessage` reject `UnsupportedNativeCapabilityError`. When running on `ntgcalls >= 4.0.0-alpha03` (which exposes `encryptMessage`/`decryptMessage`), `sendConferenceMessage(handle, text | { text, entities? } | Uint8Array)` and incoming `conferenceMessage` events activate automatically (`getConferenceCapabilities().applicationEncryption === true`). On `ntgcalls >= 4.0.0-rc02`, `removeConferenceParticipants(handle, users, { kick?, onlyLeft? })` uses native `createRemoveBlock` + `phone.deleteConferenceCallParticipants` and returns `{ userIds, blockBytes, onlyLeft, kick }`, and `getE2eParticipants(handle)` returns the remaining E2E user IDs (`capabilities.removeParticipants === true`, `capabilities.e2eParticipants === true`). Removal broadcasts a new chain block that rekeys remaining members; explicit `rekeyConference` remains unsupported. The wrapper never falls back to plaintext or custom JavaScript crypto.
 

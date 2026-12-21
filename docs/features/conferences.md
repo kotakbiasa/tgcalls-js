@@ -4,13 +4,13 @@ Telegram **Group Conferences** are end-to-end encrypted multi-party calls where 
 
 ---
 
-## Native Capability Matrix (`ntgcalls` 3.0.7 vs 4.0.0+)
+## Native Capability Matrix (`ntgcalls` 3.0.7 vs 4.x)
 
 Because `ntgcalls` evolves independently, `tgcalls-js` inspects the loaded native binary at runtime via `tg.getConferenceCapabilities()`:
 
 | Capability | `ntgcalls@3.0.7` | `ntgcalls >= 4.0.0-alpha03` | `ntgcalls >= 4.0.0-rc02` | Notes |
 |---|---|---|---|---|
-| `coreLifecycle` (create, join, invite, subchains, audio/video, emoji fingerprint) | ✅ Supported | ✅ Supported | ✅ Supported | Verified live with 2 accounts |
+| `coreLifecycle` (create, join, invite, subchains, audio/video, emoji fingerprint) | ✅ Supported | ✅ Supported | ✅ Supported | Live-verified on `4.0.0-rc02` with 2 accounts (matching fingerprints, E2E message decryption, removal + rekey) |
 | `applicationEncryption` (`sendConferenceMessage` / `conferenceMessage`) | ❌ Throws `UnsupportedNativeCapabilityError` | ✅ Auto-enabled | ✅ Auto-enabled | Uses native `encryptMessage` / `decryptMessage` |
 | `removeParticipants` (`removeConferenceParticipants`) | ❌ Throws `UnsupportedNativeCapabilityError` | ❌ Throws `UnsupportedNativeCapabilityError` | ✅ Auto-enabled | Native `createRemoveBlock` + `phone.deleteConferenceCallParticipants`; removal rotates the E2E epoch/key (implicit rekey) |
 | `e2eParticipants` (`getE2eParticipants`) | ❌ Throws `UnsupportedNativeCapabilityError` | ❌ Throws `UnsupportedNativeCapabilityError` | ✅ Auto-enabled | Native `getE2eParticipants` |
@@ -133,6 +133,22 @@ if (caps.removeParticipants) {
 - `ids` are Telegram user IDs; the current session user cannot be removed.
 - The wrapper never creates the block in JavaScript: `ntgcalls` returns signed bytes from `createRemoveBlock`. On native builds without it, the call rejects with `UnsupportedNativeCapabilityError` before any RPC.
 - A standalone `rekeyConference()` primitive is still pending upstream (`capabilities.rekey === false`); removing a participant rekeys remaining members implicitly through the new chain block.
+- Joining by slug/invite works before membership: the wrapper keeps the original reference for `phone.getGroupCallChainBlocks` / `phone.joinGroupCall`, then bootstraps the native session from the join echo via the short-poll path.
+
+### Live verification (`ntgcalls@4.0.0-rc02`, 2 accounts)
+
+Observed wrapper output (account IDs redacted to the two test accounts):
+
+```text
+FINGERPRINT_MATCH { a: '🍦🍓🐝🚀', b: '🍦🍓🐝🚀' }
+A_SENT            { bytes: 360 }
+B_MESSAGE         from 6039921496: "delta live removal test"
+A_REMOVED_B       { userIds: [6455257710], blockBytes: 412, kick: true }
+AFTER_REMOVE      { activeA: 1, e2eA: [6039921496], fpA: '👺💩📎4⃣' }
+B_SEND_AFTER_REMOVE_REJECTED  Failed to encrypt the message
+```
+
+The removed account receives `GROUPCALL_INVALID` on its chain polls; the remaining account keeps the call and rotates to a new E2E epoch.
 
 ## Introspection & Cleanup
 
