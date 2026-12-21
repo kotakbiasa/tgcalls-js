@@ -285,6 +285,63 @@ test('participant snapshots page completely and native requests replace full use
   await c.leaveConference(handle);
 });
 
+test('removeConferenceParticipants asks native for a remove block then deletes participants with a rekey RPC', async () => {
+  const f = fixture();
+  const removeBlock = Buffer.alloc(16, 0x6b);
+  let observed: any[] = [];
+  (f.native as any).createRemoveBlock = async (id: bigint, userIds: bigint[]) => {
+    observed.push(['native.createRemoveBlock', id, userIds]);
+    return removeBlock;
+  };
+  (f.native as any).getE2eParticipants = async (id: bigint) => {
+    observed.push(['native.getE2eParticipants', id]);
+    return [1234567890123n, 84n];
+  };
+  (f.adapter as any).deleteConferenceParticipants = async (call: unknown, options: any) => {
+    observed.push(['phone.deleteConferenceCallParticipants', call, options]);
+    return updates();
+  };
+  const c = f.controller();
+  const handle = await c.createConference();
+  f.trace.length = 0;
+  observed = [];
+  const capabilities = c.getCapabilities();
+  assert.equal(capabilities.removeParticipants, true);
+  assert.equal(capabilities.rekey, false, 'no explicit rekey primitive is advertised');
+  assert.equal(capabilities.e2eParticipants, true);
+
+  const receipt = await c.removeConferenceParticipants(handle, [42, 84n, '84'], { kick: true });
+  assert.deepEqual(receipt, { userIds: [42n, 84n], blockBytes: 16, onlyLeft: false, kick: true });
+  assert.deepEqual(observed[0], ['native.createRemoveBlock', handle.nativeId, [42n, 84n]]);
+  assert.equal(observed[1][0], 'phone.deleteConferenceCallParticipants');
+  assert.deepEqual(observed[1][2], {
+    onlyLeft: false, kick: true, ids: [42n, 84n], block: removeBlock, signal: observed[1][2].signal,
+  });
+  assert.ok(observed[1][2].signal instanceof AbortSignal);
+  assert.equal(f.trace.filter((item) => item.method === 'phone.leaveGroupCall').length, 0);
+
+  observed = [];
+  const onlyLeft = await c.removeConferenceParticipants(handle, [84n], { onlyLeft: true });
+  assert.equal(onlyLeft.onlyLeft, true);
+  assert.equal(observed[1][2].onlyLeft, true);
+  assert.deepEqual(await c.getE2eParticipants(handle), [1234567890123n, 84n]);
+
+  await assert.rejects(() => c.removeConferenceParticipants(handle, []), /At least one participant/);
+  await assert.rejects(() => c.removeConferenceParticipants(handle, [1234567890123n]), /current session user/);
+  await assert.rejects(() => c.removeConferenceParticipants(handle, [-1]), /Invalid participant id/);
+  await assert.rejects(() => c.removeConferenceParticipants(handle, ['not-a-user']), /numeric user id/);
+
+  (f.native as any).createRemoveBlock = async () => Buffer.alloc(0);
+  await assert.rejects(() => c.removeConferenceParticipants(handle, [84n]), /empty block/);
+  (f.adapter as any).deleteConferenceParticipants = undefined;
+  assert.equal(c.getCapabilities().removeParticipants, false);
+  await assert.rejects(
+    () => c.removeConferenceParticipants(handle, [84n]),
+    (error: any) => error.name === 'ConferenceProtocolError' && /deleteConferenceParticipants/.test(error.message),
+  );
+  await c.leaveConference(handle);
+});
+
 test('unsupported kick, rekey, application encryption and crypto health reject before RPC and do not expose native secrets', async () => {
   const f = fixture();
   const c = f.controller();

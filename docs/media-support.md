@@ -4,6 +4,8 @@ For roadmap [#24](https://github.com/kotakbiasa/tgcalls-js/issues/24), the suppo
 
 There is no verified ffmpeg-free MP4, WebM or MKV decoder exposed by ntgcalls 3.0.7. This document makes no zero-transcode or compressed-packet passthrough claim. The wrapper decodes media to raw PCM/I420; native WebRTC subsequently handles its transport and encoding.
 
+> **Current runtime note:** the repository now pins `ntgcalls@4.0.0-rc02`. The evidence below was recorded on `3.0.7`; `4.0.0-rc02` removes `MediaSource.FFMPEG` (ffmpeg runs through `MediaSource.SHELL`) and requires explicit `Format.PCM` / `Format.I420` on raw FILE/SHELL descriptions — the wrapper sets these on its generated descriptions. The container-decode probe (MP4/WebM/MKV via ffmpeg) still passes on `4.0.0-rc02`.
+
 ## What the source types mean
 
 | API/source | Actual behavior | Requirement/limit |
@@ -12,7 +14,7 @@ There is no verified ffmpeg-free MP4, WebM or MKV decoder exposed by ntgcalls 3.
 | Wrapper `{ kind: 'url', url }` | ffmpeg opens the URL and produces raw frames; separate `audioUrl` is used for audio when present | Same decoder requirement plus network access |
 | Wrapper `{ kind: 'shell', command }` | Caller-owned command produces raw audio | Caller must output 48 kHz stereo signed 16-bit little-endian PCM; this command need not use ffmpeg |
 | Native `MediaSource.FILE` | Opens a binary file and reads raw frame-sized chunks | Headerless PCM for audio or planar I420 video matching the description; **no container demux or codec decode** |
-| Native `MediaSource.FFMPEG` | Throws `FFmpeg encoder is not yet supported` | Unimplemented for input and audio output in the pinned source/runtime |
+| Native `MediaSource.FFMPEG` | Throws `FFmpeg encoder is not yet supported` on 3.0.7; enum removed in 4.0.0-rc02 (use `MediaSource.SHELL` + `Format`) | Unimplemented for input and audio output in 3.0.7 |
 | Native `MediaSource.EXTERNAL` | Application supplies raw frames | Requires a real application decoder for compressed inputs; compressed packets are not raw frames |
 
 `MediaSource.FILE` is the native enum, not the wrapper's `kind: 'file'`. Passing an MP4 path to native FILE and observing a resolved `setStreamSources()` promise proves only that the configuration/file was accepted. It does not show that frames were read, decoded, delivered or heard. In the probe below even a JSON file was accepted by FILE as an audio source.

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Conference participant removal + implicit rekey (`ntgcalls >= 4.0.0-rc02`, #21):** `removeConferenceParticipants(handle, users, { kick?, onlyLeft? })` uses native `createRemoveBlock` and `phone.deleteConferenceCallParticipants` on both GramJS/teleproto and mtcute adapters, returning `{ userIds, blockBytes, onlyLeft, kick }`; `getE2eParticipants(handle)` and `getConferenceCapabilities().e2eParticipants` expose native E2E membership. Explicit `rekeyConference` remains upstream-pending; removal rotates the E2E epoch/key through the signed chain block.
+- **Upgrade `ntgcalls` to `4.0.0-rc02`:** adapted N-API `Uint8Array` bytes (`signalingData`, `initExchange`/`acceptCall`, `signalingData`/`sendExternalFrame`), added `Codec`/`keyframe` to external `FrameData`, and set explicit `Format.PCM`/`Format.I420` on SHELL audio/video descriptions (rc02 removed `MediaSource.FFMPEG`).
+
 ## 0.4.0 (2026-11-24)
 
 - **Gemini Multimodal Live Voice & Video AI Bridge (`connectGeminiLive`):** built-in WebSocket `BidiGenerateContent` session (`GeminiLiveSession`) connecting group voice chats, 1-on-1 P2P calls, and E2E conferences directly to Google's Gemini Live API (`models/gemini-2.5-flash-native-audio-latest`), with automatic `48 kHz ↔ 16 kHz / 24 kHz` PCM resampling, real-time input/output audio transcription, thought separation (`onThoughtOutput`), instant barge-in interruption, and optional multimodal video frame forwarding (`i420ToBmp`) — verified live over Telegram 1-on-1 P2P voice call.

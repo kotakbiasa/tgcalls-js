@@ -8,12 +8,13 @@ Telegram **Group Conferences** are end-to-end encrypted multi-party calls where 
 
 Because `ntgcalls` evolves independently, `tgcalls-js` inspects the loaded native binary at runtime via `tg.getConferenceCapabilities()`:
 
-| Capability | `ntgcalls@3.0.7` | `ntgcalls >= 4.0.0-alpha03` | Notes |
-|---|---|---|---|
-| `coreLifecycle` (create, join, invite, subchains, audio/video, emoji fingerprint) | ✅ Supported | ✅ Supported | Verified live with 2 accounts |
-| `applicationEncryption` (`sendConferenceMessage` / `conferenceMessage`) | ❌ Throws `UnsupportedNativeCapabilityError` | ✅ Auto-enabled | Uses native `encryptMessage` / `decryptMessage` |
-| `removeParticipants` (`removeConferenceParticipants`) | ❌ Throws `UnsupportedNativeCapabilityError` | ❌ Upstream pending | Never falls back to insecure ops |
-| `rekey` (`rekeyConference`) | ❌ Throws `UnsupportedNativeCapabilityError` | ❌ Upstream pending | Never synthesizes JS keys |
+| Capability | `ntgcalls@3.0.7` | `ntgcalls >= 4.0.0-alpha03` | `ntgcalls >= 4.0.0-rc02` | Notes |
+|---|---|---|---|---|
+| `coreLifecycle` (create, join, invite, subchains, audio/video, emoji fingerprint) | ✅ Supported | ✅ Supported | ✅ Supported | Verified live with 2 accounts |
+| `applicationEncryption` (`sendConferenceMessage` / `conferenceMessage`) | ❌ Throws `UnsupportedNativeCapabilityError` | ✅ Auto-enabled | ✅ Auto-enabled | Uses native `encryptMessage` / `decryptMessage` |
+| `removeParticipants` (`removeConferenceParticipants`) | ❌ Throws `UnsupportedNativeCapabilityError` | ❌ Throws `UnsupportedNativeCapabilityError` | ✅ Auto-enabled | Native `createRemoveBlock` + `phone.deleteConferenceCallParticipants`; removal rotates the E2E epoch/key (implicit rekey) |
+| `e2eParticipants` (`getE2eParticipants`) | ❌ Throws `UnsupportedNativeCapabilityError` | ❌ Throws `UnsupportedNativeCapabilityError` | ✅ Auto-enabled | Native `getE2eParticipants` |
+| `rekey` (`rekeyConference`) | ❌ Throws `UnsupportedNativeCapabilityError` | ❌ Throws `UnsupportedNativeCapabilityError` | ❌ Upstream pending | Never synthesizes JS keys; removal rekeys implicitly |
 
 > **Security guarantee:** `tgcalls-js` **never** falls back to plaintext, never implements custom JavaScript cryptography, and never synthesizes private keys or signed chain blocks. All cryptographic primitives stay inside `ntgcalls`.
 
@@ -111,6 +112,27 @@ if (caps.applicationEncryption) {
   await tg.sendConferenceMessage(handle, new Uint8Array([1, 2, 3, 4]));
 }
 ```
+
+## Removing Participants (`ntgcalls >= 4.0.0-rc02`)
+
+Removal uses the native E2E chain to build a signed `changeSetGroupState` block, then asks Telegram to remove the participants and rebroadcast that block — remaining members rekey to a new E2E epoch automatically:
+
+```ts
+const caps = tg.getConferenceCapabilities();
+
+if (caps.removeParticipants) {
+  // Force-remove active members; `{ onlyLeft: true }` removes members that already left
+  const receipt = await tg.removeConferenceParticipants(handle, [userId], { kick: true });
+  console.log('removed', receipt.userIds, 'block bytes:', receipt.blockBytes);
+
+  // Ask the native session which user IDs remain in the E2E chain
+  if (caps.e2eParticipants) console.log(await tg.getE2eParticipants(handle));
+}
+```
+
+- `ids` are Telegram user IDs; the current session user cannot be removed.
+- The wrapper never creates the block in JavaScript: `ntgcalls` returns signed bytes from `createRemoveBlock`. On native builds without it, the call rejects with `UnsupportedNativeCapabilityError` before any RPC.
+- A standalone `rekeyConference()` primitive is still pending upstream (`capabilities.rekey === false`); removing a participant rekeys remaining members implicitly through the new chain block.
 
 ## Introspection & Cleanup
 

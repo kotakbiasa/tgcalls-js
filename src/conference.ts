@@ -40,6 +40,10 @@ export interface ConferenceAdapter {
   }): Promise<ConferenceParticipantPage>;
   inviteConferenceParticipant(call: unknown, user: unknown, options: { video: boolean; signal?: AbortSignal }): Promise<unknown>;
   leaveConference(call: unknown, source: number): Promise<void>;
+  /** Available in ntgcalls >= 4.0.0-rc02; removes participants and broadcasts the rekey block. */
+  deleteConferenceParticipants?(call: unknown, options: {
+    onlyLeft: boolean; kick: boolean; ids: bigint[]; block: Buffer; signal?: AbortSignal;
+  }): Promise<unknown>;
 }
 /** Router subscription belongs to the facade. Bytes here reflect the actual NAPI ABI, not upstream typings. */
 export interface NativeConferencePort {
@@ -57,6 +61,10 @@ export interface NativeConferencePort {
   encryptMessage?(id: bigint, data: number[]): Promise<Buffer>;
   /** Available in ntgcalls >= 4.0.0-alpha03; absent in 3.0.7. */
   decryptMessage?(id: bigint, userId: bigint, data: number[]): Promise<Buffer>;
+  /** Available in ntgcalls >= 4.0.0-rc02; absent in 3.0.7/4.0.0-alpha03. */
+  createRemoveBlock?(id: bigint, userIds: bigint[]): Promise<Uint8Array | number[]>;
+  /** Available in ntgcalls >= 4.0.0-rc02; absent in 3.0.7/4.0.0-alpha03. */
+  getE2eParticipants?(id: bigint): Promise<bigint[]>;
 }
 export type ConferenceMessageInput =
   | string
@@ -65,6 +73,12 @@ export type ConferenceMessageInput =
 export interface ConferenceMessageReceipt {
   randomId: string;
   bytes: number;
+}
+export interface ConferenceRemovalReceipt {
+  userIds: bigint[];
+  blockBytes: number;
+  onlyLeft: boolean;
+  kick: boolean;
 }
 export interface ConferenceMessageEvent {
   handle: ConferenceHandle;
@@ -144,8 +158,12 @@ export class ConferenceController {
     const applicationEncryption =
       typeof this.ports.native.encryptMessage === 'function' &&
       typeof this.ports.native.decryptMessage === 'function';
-    return Object.freeze({ nativeVersion: applicationEncryption ? '4.0.0+' : '3.0.7', coreLifecycle, removeParticipants: false,
-      rekey: false, applicationEncryption, cryptoHealth: false,
+    const removeParticipants =
+      typeof (this.ports.native as any).createRemoveBlock === 'function' &&
+      typeof (this.ports.adapter as any).deleteConferenceParticipants === 'function';
+    const e2eParticipants = typeof (this.ports.native as any).getE2eParticipants === 'function';
+    return Object.freeze({ nativeVersion: applicationEncryption ? '4.0.0+' : '3.0.7', coreLifecycle, removeParticipants,
+      rekey: false, applicationEncryption, cryptoHealth: false, e2eParticipants,
       fullSecurityConformance: false, liveVerified: false });
   }
   private requireCore(): void {
@@ -587,8 +605,55 @@ export class ConferenceController {
       await this.installParticipants(s, snapshot);
     });
   }
-  async removeConferenceParticipants(_handle: ConferenceHandle, _users: unknown[], _options: { kick?: boolean; onlyLeft?: boolean } = {}): Promise<never> {
-    throw new UnsupportedNativeCapabilityError('removal/rekey');
+  async removeConferenceParticipants(
+    handle: ConferenceHandle,
+    users: unknown[],
+    options: { kick?: boolean; onlyLeft?: boolean } = {},
+  ): Promise<ConferenceRemovalReceipt> {
+    if (typeof this.ports.native.createRemoveBlock !== 'function') {
+      throw new UnsupportedNativeCapabilityError('removal/rekey');
+    }
+    if (typeof this.ports.adapter.deleteConferenceParticipants !== 'function') {
+      fail('Conference adapter capability missing: deleteConferenceParticipants');
+    }
+    const s = this.session(handle);
+    this.active(s);
+    if (!s.joined || !s.info) fail('Conference session is not joined');
+    if (!Array.isArray(users) || users.length === 0) fail('At least one participant is required');
+    const ids: bigint[] = [];
+    for (const user of users) {
+      let id: bigint;
+      if (typeof user === 'bigint') id = user;
+      else if (typeof user === 'number' && Number.isSafeInteger(user)) id = BigInt(user);
+      else if (typeof user === 'string' && /^\d+$/.test(user)) id = BigInt(user);
+      else {
+        const raw = user as Record<string, any> | null;
+        if (raw && (raw.userId !== undefined || raw.id !== undefined)) id = long(raw.userId ?? raw.id);
+        else fail('Participant must be a numeric user id');
+      }
+      if (id <= 0n) fail('Invalid participant id');
+      if (id === s.selfUserId) fail('Cannot remove the current session user');
+      if (!ids.includes(id)) ids.push(id);
+    }
+    const block = Buffer.from(await this.ports.native.createRemoveBlock(s.nativeId, ids));
+    if (!block.length) fail('Native createRemoveBlock returned an empty block');
+    const onlyLeft = options.onlyLeft === true;
+    const kick = options.kick === true;
+    const result = await this.rpc(s, (signal) => this.ports.adapter.deleteConferenceParticipants!(s.info!.call, {
+      onlyLeft, kick, ids, block, signal,
+    }));
+    this.active(s);
+    await this.consume(s, result, 'passive');
+    return { userIds: ids, blockBytes: block.length, onlyLeft, kick };
+  }
+  async getE2eParticipants(handle: ConferenceHandle): Promise<bigint[]> {
+    if (typeof this.ports.native.getE2eParticipants !== 'function') {
+      throw new UnsupportedNativeCapabilityError('e2e participants');
+    }
+    const s = this.session(handle);
+    this.active(s);
+    if (!s.joined || !s.info) fail('Conference session is not joined');
+    return (await this.ports.native.getE2eParticipants(s.nativeId)).map((id) => BigInt(id));
   }
   async rekeyConference(_handle: ConferenceHandle): Promise<never> { throw new UnsupportedNativeCapabilityError('rekey'); }
   async sendConferenceMessage(handle: ConferenceHandle, message: ConferenceMessageInput): Promise<ConferenceMessageReceipt> {
