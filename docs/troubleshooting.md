@@ -4,10 +4,10 @@
 
 Some npm versions (seen with **npm 12 installing from a git URL**) skip `ntgcalls`'
 platform-specific optional dependency. Install it yourself, matching the `ntgcalls`
-version in `package.json` (currently `3.0.7`):
+version in `package.json` (currently `4.0.0-rc02`):
 
 ```bash
-npm install @ntgcalls/linux-x64@3.0.7 --no-save
+npm install @ntgcalls/linux-x64@4.0.0-rc02 --no-save
 ```
 
 Use the matching package on other platforms:
@@ -89,7 +89,7 @@ YouTube blocks **datacenter IPs** (cloud VMs) across all player clients. Fixes:
 
 ## `SIGABRT` while listing hardware devices on Linux
 
-With `ntgcalls` 3.0.7, `TgCallsClient.getMediaDevices()` can abort the Node process
+Observed with `ntgcalls` 3.0.7, `TgCallsClient.getMediaDevices()` can abort the Node process
 when it cannot connect to PulseAudio. The native exception is
 `MediaDeviceError: Cannot connect to pulseaudio, error=-1`; it reaches
 `std::terminate()` instead of becoming a JavaScript exception, so `try/catch`

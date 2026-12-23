@@ -739,6 +739,22 @@ export class GramjsAdapter implements MTProtoAdapter {
     await this.leaveGroupCall(this.toInputGroupCall(call), source | 0);
   }
 
+  async deleteConferenceParticipants(
+    call: unknown,
+    options: { onlyLeft: boolean; kick: boolean; ids: bigint[]; block: Buffer; signal?: AbortSignal },
+  ): Promise<unknown> {
+    return await this.invokeWithSignal(
+      new this.Api.phone.DeleteConferenceCallParticipants({
+        call: this.toInputGroupCall(call),
+        ...(options.onlyLeft ? { onlyLeft: true } : {}),
+        ...(options.kick ? { kick: true } : {}),
+        ids: options.ids as any,
+        block: Buffer.from(options.block),
+      }),
+      options.signal,
+    );
+  }
+
   // --- P2P (1-on-1) calls ---
 
   async resolveUserId(user: ChatRef): Promise<bigint> {

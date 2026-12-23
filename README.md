@@ -28,7 +28,7 @@ Built on [`ntgcalls`](https://www.npmjs.com/package/ntgcalls) (native C++ WebRTC
 | **1-on-1 P2P Calls** | Incoming & outgoing E2E voice/video calls, non-ringing preflight (`canRequestCall`), 4-emoji fingerprint, remote MP4/audio recording | [P2P Calls](https://tgcalls-js.gitbook.io/docs/features-and-guides/p2p-calls) |
 | **Recording** | Mixed group audio (`.wav`/`.mp3`/`.opus`) and segmented per-participant folder WAV/MP4 + `manifest.json` | [Recording](https://tgcalls-js.gitbook.io/docs/features-and-guides/recording) |
 | **RTMP & Livestreams** | H.264/AAC RTMP publisher (`joinRtmp` with queue, hold & reconnect) and broadcast viewer (`joinStreamMode`) | [RTMP & Streams](https://tgcalls-js.gitbook.io/docs/features-and-guides/rtmp-and-streams) |
-| **E2E Conferences** | Multi-party encrypted conferences (`createConference`, `joinConference`, invites, emoji check, capability-aware E2E messages on `ntgcalls` 4.x) | [E2E Conferences](https://tgcalls-js.gitbook.io/docs/features-and-guides/conferences) |
+| **E2E Conferences** | Multi-party encrypted conferences (`createConference`, `joinConference`, invites, matching emoji fingerprint, capability-aware E2E messages, participant removal with implicit rekey, and E2E participant introspection on `ntgcalls` 4.x) | [E2E Conferences](https://tgcalls-js.gitbook.io/docs/features-and-guides/conferences) |
 | **Voice AI & Gemini Live** | Built-in `connectGeminiLive()`, zero-`ffmpeg` `{ kind: 'external' }` PCM resampler (`16k/24k ↔ 48k`), VAD (`onVoiceActivity`), barge-in (`interruptAudio`), and `onVideoFrame` + `i420ToBmp` | [Voice AI Bridge](https://tgcalls-js.gitbook.io/docs/features-and-guides/external-frames) |
 | **Restart Persistence** | Opt-in atomic desired-state store (`statePath`) and explicit `resumeFromState()` recovery | [Persistence](https://tgcalls-js.gitbook.io/docs/features-and-guides/persistence) |
 
@@ -111,8 +111,12 @@ Full guides, architecture notes, runnable examples, and API tables are hosted at
 ```bash
 npm install
 npm run typecheck
-npm test        # runs isolated offline test suite against real ntgcalls native core
+npm run typecheck:all
+npm test        # isolated test suite against the real ntgcalls native core
+npm run smoke   # verifies the built package exports
 ```
+
+The native dependency is pinned to `ntgcalls@4.0.0-rc02`; see [media support](docs/media-support.md) for decoder limits and [troubleshooting](docs/troubleshooting.md) for platform-specific issues.
 
 ## License
 

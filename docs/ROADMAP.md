@@ -25,9 +25,9 @@ Outgoing calls already shared the listener recording setup through `startTranspo
 
 ## Native and media limits
 
-The pinned dependency is `ntgcalls@3.0.7`. Native FILE consumes raw PCM/I420; FFMPEG throws an unimplemented-encoder error. File/URL container playback requires ffmpeg. Caller-owned shell PCM does not require ffmpeg if it uses another producer. See [media support](media-support.md) for the source pins and measured decoder outputs.
+The pinned dependency is `ntgcalls@4.0.0-rc02`. Native FILE consumes raw PCM/I420 (SHELL descriptions explicitly set `Format.PCM` / `Format.I420`; `MediaSource.FFMPEG` was removed in favor of `MediaSource.SHELL`). File/URL container playback requires ffmpeg. Caller-owned shell PCM does not require ffmpeg if it uses another producer. See [media support](media-support.md) for the source pins and measured decoder outputs.
 
-Conference removal/rekey, encrypted application messages and observable cryptographic chain health are not exposed by native 3.0.7. These operations reject explicitly; there is no plaintext or custom JavaScript crypto replacement. A resolved `applyBlocks` promise and an emoji callback do not attest cryptographic conformance. The conference API is experimental until the native security and live gates are met.
+Encrypted application messages, E2E participant introspection and participant removal with implicit chain rekey are available on `ntgcalls@4.0.0-rc02` (`createRemoveBlock`, `getE2eParticipants`, `encryptMessage`/`decryptMessage`). Explicit `rekeyConference` and observable cryptographic chain health remain unexposed; those operations reject explicitly, and there is no plaintext or custom JavaScript crypto replacement. A resolved `applyBlocks` promise and an emoji callback do not attest cryptographic conformance. The conference API is experimental until the native security and live gates are met.
 
 State persistence stores group intent only. It does not serialize native sockets, SSRCs, P2P sessions, conference keys or RTMP keys. Restore starts the current source again and opens a fresh recording segment; it does not resume a native transport or provide gapless seeking.
 

@@ -4,6 +4,8 @@ For roadmap [#24](https://github.com/kotakbiasa/tgcalls-js/issues/24), the suppo
 
 There is no verified ffmpeg-free MP4, WebM or MKV decoder exposed by ntgcalls 3.0.7. This document makes no zero-transcode or compressed-packet passthrough claim. The wrapper decodes media to raw PCM/I420; native WebRTC subsequently handles its transport and encoding.
 
+> **Current runtime note:** the repository now pins `ntgcalls@4.0.0-rc02`. The evidence below was recorded on `3.0.7`; `4.0.0-rc02` removes `MediaSource.FFMPEG` (ffmpeg runs through `MediaSource.SHELL`) and requires explicit `Format.PCM` / `Format.I420` on raw FILE/SHELL descriptions — the wrapper sets these on its generated descriptions. The container-decode probe (MP4/WebM/MKV via ffmpeg) still passes on `4.0.0-rc02`.
+
 ## What the source types mean
 
 | API/source | Actual behavior | Requirement/limit |
@@ -12,7 +14,7 @@ There is no verified ffmpeg-free MP4, WebM or MKV decoder exposed by ntgcalls 3.
 | Wrapper `{ kind: 'url', url }` | ffmpeg opens the URL and produces raw frames; separate `audioUrl` is used for audio when present | Same decoder requirement plus network access |
 | Wrapper `{ kind: 'shell', command }` | Caller-owned command produces raw audio | Caller must output 48 kHz stereo signed 16-bit little-endian PCM; this command need not use ffmpeg |
 | Native `MediaSource.FILE` | Opens a binary file and reads raw frame-sized chunks | Headerless PCM for audio or planar I420 video matching the description; **no container demux or codec decode** |
-| Native `MediaSource.FFMPEG` | Throws `FFmpeg encoder is not yet supported` | Unimplemented for input and audio output in the pinned source/runtime |
+| Native `MediaSource.FFMPEG` | Throws `FFmpeg encoder is not yet supported` on 3.0.7; enum removed in 4.0.0-rc02 (use `MediaSource.SHELL` + `Format`) | Unimplemented for input and audio output in 3.0.7 |
 | Native `MediaSource.EXTERNAL` | Application supplies raw frames | Requires a real application decoder for compressed inputs; compressed packets are not raw frames |
 
 `MediaSource.FILE` is the native enum, not the wrapper's `kind: 'file'`. Passing an MP4 path to native FILE and observing a resolved `setStreamSources()` promise proves only that the configuration/file was accepted. It does not show that frames were read, decoded, delivered or heard. In the probe below even a JSON file was accepted by FILE as an audio source.
@@ -29,7 +31,7 @@ await tg.join(group, { kind: 'file', path: './clip.mp4' }, {
 
 ## Pinned source evidence
 
-Wrapper baseline: [`bdb4582dc433a37f54681e9ce93581eac7c389d8`](https://github.com/kotakbiasa/tgcalls-js/tree/bdb4582dc433a37f54681e9ce93581eac7c389d8). Native dependency: **ntgcalls 3.0.7**; inspected upstream revision: [`6cbf3c5404e00f72dcefb85c6b8fb856f7078557`](https://github.com/pytgcalls/ntgcalls/tree/6cbf3c5404e00f72dcefb85c6b8fb856f7078557). These are source/version pins; the installed prebuilt is identified separately by its hash below, not claimed to be a locally reproduced source build.
+Wrapper baseline: [`bdb4582dc433a37f54681e9ce93581eac7c389d8`](https://github.com/kotakbiasa/tgcalls-js/tree/bdb4582dc433a37f54681e9ce93581eac7c389d8). Native dependency for the measurements below: **ntgcalls 3.0.7** (historical evidence; the repository now pins `4.0.0-rc02`); inspected upstream revision: [`6cbf3c5404e00f72dcefb85c6b8fb856f7078557`](https://github.com/pytgcalls/ntgcalls/tree/6cbf3c5404e00f72dcefb85c6b8fb856f7078557). These are source/version pins; the installed prebuilt is identified separately by its hash below, not claimed to be a locally reproduced source build.
 
 - [`src/media.ts` audio L10–31](https://github.com/kotakbiasa/tgcalls-js/blob/bdb4582dc433a37f54681e9ce93581eac7c389d8/src/media.ts#L10-L31) and [video L160–183](https://github.com/kotakbiasa/tgcalls-js/blob/bdb4582dc433a37f54681e9ce93581eac7c389d8/src/media.ts#L160-L183): file/URL inputs invoke ffmpeg and return `MediaSource.SHELL`. Audio is `-f s16le -ac 2 -ar 48000`; video is `-f rawvideo -pix_fmt yuv420p` with scaling and an explicit frame rate.
 - [`MediaSourceFactory::from_input` L19–54](https://github.com/pytgcalls/ntgcalls/blob/6cbf3c5404e00f72dcefb85c6b8fb856f7078557/ntgcalls/src/media/media_source_factory.cpp#L19-L54): FILE constructs `io::FileReader`; FFMPEG throws at L43–45. [`from_audio_output` L57–78](https://github.com/pytgcalls/ntgcalls/blob/6cbf3c5404e00f72dcefb85c6b8fb856f7078557/ntgcalls/src/media/media_source_factory.cpp#L57-L78) throws the same exception for FFMPEG audio output at L72–74.

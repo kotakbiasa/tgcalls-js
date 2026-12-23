@@ -109,7 +109,7 @@ test('create uses a native P2P placeholder, joins conference with native public 
   assert.equal(request.params.data, '{"ssrc":-123}');
   assert.equal(request.block.readUInt32LE(), 0x639a3db6);
   const apply = f.trace.find((entry) => entry.method === 'native.applyBlocks')!;
-  assert(Array.isArray(apply.args[3]) && Array.isArray(apply.args[3][0]));
+  assert(Array.isArray(apply.args[3]) && apply.args[3][0] instanceof Uint8Array);
   assert.equal(Buffer.from(apply.args[3][0]).readUInt32LE(), 0x639a3db7, 'server constructor stays intact');
   assert.deepEqual(c.getState(handle).nextOffset, [1, 0]);
   assert.equal(c.getState(handle).joined, true);
@@ -146,7 +146,7 @@ test('join resolves slug or invite-message, seeds only initConference from lates
     assert.equal(init.length, 2);
     assert.notEqual(init[0].args[0], init[1].args[0], 'conflict requires a new native handle/session');
     for (const item of init) {
-      assert(Array.isArray(item.args[2]));
+      assert(item.args[2] instanceof Uint8Array);
       assert.equal(Buffer.from(item.args[2]).readUInt32LE(), 0x639a3db7);
     }
     const fetches = f.trace.filter((entry) => entry.method === 'phone.getGroupCallChainBlocks');
@@ -165,6 +165,31 @@ test('join resolves slug or invite-message, seeds only initConference from lates
   await assert.rejects(() => c.joinConference({ slug: 'fixture_slug' }), /retry limit/i);
   assert.equal(f.trace.filter((entry) => entry.method === 'native.initConference').length, 3, 'bounded to three attempts');
   assert.equal(f.trace.filter((entry) => entry.method === 'native.stop').length, 3);
+});
+
+test('join via slug bootstraps the rc02 native chain from the join echo as a short-poll snapshot', async () => {
+  const f = fixture();
+  const genesis = block(0x639a3db7, 4);
+  const joinEcho = block(0x639a3db7, 5);
+  f.adapter.getChainBlocks = async (call, subChainId, offset) => {
+    f.record('phone.getGroupCallChainBlocks', { call, subChainId, offset });
+    return updates(chain(0, 1, offset === -1 ? [genesis] : []));
+  };
+  f.adapter.joinConference = async (call, join, options) => {
+    f.record('phone.joinGroupCall', { call, join, options });
+    return { info: CALL, connectionParams: '{"transport":"fixture"}', updates: updates(chain(0, 2, [joinEcho]), chain(1, 0, [])) };
+  };
+  const c = f.controller();
+  const handle = await c.joinConference({ slug: 'fixture_slug' });
+  const joinCall = f.trace.find((entry) => entry.method === 'phone.joinGroupCall')!.args[0].call;
+  assert.deepEqual(joinCall, { slug: 'fixture_slug' }, 'non-members must join with the slug reference');
+  const appliedMain = f.trace.filter((entry) => entry.method === 'native.applyBlocks' && entry.args[1] === 0);
+  assert.equal(appliedMain.length, 1);
+  assert.equal(appliedMain[0].args[2], 2);
+  assert.deepEqual(appliedMain[0].args[3], [joinEcho], 'only the join echo is applied, not the creator genesis');
+  assert.equal(appliedMain[0].args[4], true, 'join echo must use the short-poll bootstrap path for ntgcalls 4');
+  assert.deepEqual(c.getState(handle).nextOffset, [2, 0]);
+  await c.leaveConference(handle);
 });
 
 test('chain updates ignore prejoin passive data, dedupe virtual offsets, preserve server bytes, and reject constructor tampering before native', async () => {
@@ -186,7 +211,7 @@ test('chain updates ignore prejoin passive data, dedupe virtual offsets, preserv
   ));
   const applied = f.trace.filter((entry) => entry.method === 'native.applyBlocks');
   assert.equal(applied.length, 2);
-  assert.deepEqual(applied[0].args[3], [Array.from(main)], 'duplicate offset zero is skipped');
+  assert.deepEqual(applied[0].args[3], [main], 'duplicate offset zero is skipped');
   assert.equal(applied[0].args[4], false);
   assert.deepEqual(c.getState(handle).nextOffset, [2, 2]);
   await c.onServerUpdates(updates(chain(0, 2, [main])));
@@ -282,6 +307,63 @@ test('participant snapshots page completely and native requests replace full use
   await assert.rejects(() => c.onParticipantsUpdate(handle.nativeId, { participants: [{ peer: { kind: 'channel', id: 99n }, source: 121 }], version: 9 }), /user identity/i);
   await assert.rejects(() => c.onParticipantsUpdate(handle.nativeId, { participants: [{ peer: { kind: 'user', id: 10n }, source: -1 }], version: 9 }), /SSRC.*different users/i);
   assert.equal(f.trace.filter((item) => item.method === 'native.updateAudioSsrcMappings').length, before);
+  await c.leaveConference(handle);
+});
+
+test('removeConferenceParticipants asks native for a remove block then deletes participants with a rekey RPC', async () => {
+  const f = fixture();
+  const removeBlock = Buffer.alloc(16, 0x6b);
+  let observed: any[] = [];
+  (f.native as any).createRemoveBlock = async (id: bigint, userIds: bigint[]) => {
+    observed.push(['native.createRemoveBlock', id, userIds]);
+    return removeBlock;
+  };
+  (f.native as any).getE2eParticipants = async (id: bigint) => {
+    observed.push(['native.getE2eParticipants', id]);
+    return [1234567890123n, 84n];
+  };
+  (f.adapter as any).deleteConferenceParticipants = async (call: unknown, options: any) => {
+    observed.push(['phone.deleteConferenceCallParticipants', call, options]);
+    return updates();
+  };
+  const c = f.controller();
+  const handle = await c.createConference();
+  f.trace.length = 0;
+  observed = [];
+  const capabilities = c.getCapabilities();
+  assert.equal(capabilities.removeParticipants, true);
+  assert.equal(capabilities.rekey, false, 'no explicit rekey primitive is advertised');
+  assert.equal(capabilities.e2eParticipants, true);
+
+  const receipt = await c.removeConferenceParticipants(handle, [42, 84n, '84'], { kick: true });
+  assert.deepEqual(receipt, { userIds: [42n, 84n], blockBytes: 16, onlyLeft: false, kick: true });
+  assert.deepEqual(observed[0], ['native.createRemoveBlock', handle.nativeId, [42n, 84n]]);
+  assert.equal(observed[1][0], 'phone.deleteConferenceCallParticipants');
+  assert.deepEqual(observed[1][2], {
+    onlyLeft: false, kick: true, ids: [42n, 84n], block: removeBlock, signal: observed[1][2].signal,
+  });
+  assert.ok(observed[1][2].signal instanceof AbortSignal);
+  assert.equal(f.trace.filter((item) => item.method === 'phone.leaveGroupCall').length, 0);
+
+  observed = [];
+  const onlyLeft = await c.removeConferenceParticipants(handle, [84n], { onlyLeft: true });
+  assert.equal(onlyLeft.onlyLeft, true);
+  assert.equal(observed[1][2].onlyLeft, true);
+  assert.deepEqual(await c.getE2eParticipants(handle), [1234567890123n, 84n]);
+
+  await assert.rejects(() => c.removeConferenceParticipants(handle, []), /At least one participant/);
+  await assert.rejects(() => c.removeConferenceParticipants(handle, [1234567890123n]), /current session user/);
+  await assert.rejects(() => c.removeConferenceParticipants(handle, [-1]), /Invalid participant id/);
+  await assert.rejects(() => c.removeConferenceParticipants(handle, ['not-a-user']), /numeric user id/);
+
+  (f.native as any).createRemoveBlock = async () => Buffer.alloc(0);
+  await assert.rejects(() => c.removeConferenceParticipants(handle, [84n]), /empty block/);
+  (f.adapter as any).deleteConferenceParticipants = undefined;
+  assert.equal(c.getCapabilities().removeParticipants, false);
+  await assert.rejects(
+    () => c.removeConferenceParticipants(handle, [84n]),
+    (error: any) => error.name === 'ConferenceProtocolError' && /deleteConferenceParticipants/.test(error.message),
+  );
   await c.leaveConference(handle);
 });
 

@@ -37,6 +37,10 @@ for (const [name, value] of Object.entries({
   onRequestParticipants: (fn: Function) => callbacks.set('participants', fn),
   onUpdateEmojis: (fn: Function) => callbacks.set('emojis', fn),
 })) Object.defineProperty(tg.ntg, name, { configurable: true, value });
+// The mock targets ntgcalls 3.0.7 capabilities; hide 4.x prototype methods on this instance.
+for (const name of ['encryptMessage', 'decryptMessage', 'createRemoveBlock', 'getE2eParticipants']) {
+  Object.defineProperty(tg.ntg, name, { configurable: true, value: undefined });
+}
 try {
   assert.equal(typeof tg.createConference, 'function', 'public conference core is missing');
   const first = await tg.createConference({ source: { kind: 'file', path: '/fixture/tone.mp3' } });

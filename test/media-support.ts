@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { LogLevel, MediaSource, NTgCalls, setLogLevel, StreamMode } from 'ntgcalls';
+import { Format, LogLevel, MediaSource, NTgCalls, setLogLevel, StreamMode } from 'ntgcalls';
 import { TgCallsError } from '../src/errors.js';
 import { audioDescription, probeVideo, recordingDescription, videoDescription } from '../src/media.js';
 import type { TgCallsOptions } from '../src/types.js';
@@ -140,7 +140,7 @@ async function main(): Promise<void> {
 
   const require = createRequire(import.meta.url);
   const nativePackage = JSON.parse(fs.readFileSync(path.join(path.dirname(require.resolve('ntgcalls')), 'package.json'), 'utf8')) as { version: string };
-  assert.equal(nativePackage.version, '3.0.7', 're-evaluate the pinned decoder limits when upgrading ntgcalls');
+  assert.equal(nativePackage.version, '4.0.0-rc02', 're-evaluate the pinned decoder limits when upgrading ntgcalls');
   assert.equal(NTgCalls.ping(), 'pong');
   setLogLevel(LogLevel.SILENT);
   nativeStarted = true;
@@ -153,25 +153,33 @@ async function main(): Promise<void> {
     return id;
   };
   const mic = { mediaSource: MediaSource.FILE, input: path.join(dir, 'audio.s16le'),
-    sampleRate: 48000, channelCount: 2, keepOpen: false };
+    sampleRate: 48000, channelCount: 2, keepOpen: false, format: Format.PCM };
   const camera = { mediaSource: MediaSource.FILE, input: path.join(dir, 'video.i420'),
-    width, height, fps, keepOpen: false };
+    width, height, fps, keepOpen: false, format: Format.I420 };
   try {
     const rawId = await create();
     await native.setStreamSources(rawId, StreamMode.CAPTURE, { microphone: mic, camera });
     console.log('PASS native FILE: raw s16le stereo 48000Hz + I420 160x90@10 configured (offline; no delivered-frame claim)');
-    for (const mode of [StreamMode.CAPTURE, StreamMode.PLAYBACK]) {
-      const id = await create();
-      await assert.rejects(() => native.setStreamSources(id, mode,
-        { microphone: { ...mic, mediaSource: MediaSource.FFMPEG } }),
+    // ntgcalls 4.0.0-rc02 removed the MediaSource.FFMPEG enum value (ffmpeg
+    // pipeline runs through MediaSource.SHELL); keep this legacy probe only
+    // when the loaded binding still exposes the old enum value.
+    const legacyFFmpeg = (MediaSource as unknown as Record<string, unknown>).FFMPEG;
+    if (legacyFFmpeg !== undefined) {
+      for (const mode of [StreamMode.CAPTURE, StreamMode.PLAYBACK]) {
+        const id = await create();
+        await assert.rejects(() => native.setStreamSources(id, mode,
+          { microphone: { ...mic, mediaSource: legacyFFmpeg as never } }),
+        (e: unknown) => e instanceof Error && e.message === 'FFmpeg encoder is not yet supported');
+        console.log(`PASS native FFMPEG ${mode === StreamMode.CAPTURE ? 'CAPTURE' : 'PLAYBACK'}: FFmpeg encoder is not yet supported`);
+      }
+      const videoId = await create();
+      await assert.rejects(() => native.setStreamSources(videoId, StreamMode.CAPTURE,
+        { camera: { ...camera, mediaSource: legacyFFmpeg as never } }),
       (e: unknown) => e instanceof Error && e.message === 'FFmpeg encoder is not yet supported');
-      console.log(`PASS native FFMPEG ${mode === StreamMode.CAPTURE ? 'CAPTURE' : 'PLAYBACK'}: FFmpeg encoder is not yet supported`);
+      console.log('PASS native FFMPEG video CAPTURE: FFmpeg encoder is not yet supported');
+    } else {
+      console.log('SKIP legacy FFMPEG probe: MediaSource.FFMPEG absent in this ntgcalls binding');
     }
-    const videoId = await create();
-    await assert.rejects(() => native.setStreamSources(videoId, StreamMode.CAPTURE,
-      { camera: { ...camera, mediaSource: MediaSource.FFMPEG } }),
-    (e: unknown) => e instanceof Error && e.message === 'FFmpeg encoder is not yet supported');
-    console.log('PASS native FFMPEG video CAPTURE: FFmpeg encoder is not yet supported');
     const counterexampleId = await create();
     await native.setStreamSources(counterexampleId, StreamMode.CAPTURE,
       { microphone: { ...mic, input: path.join(dir, 'fixture.mp4') } });

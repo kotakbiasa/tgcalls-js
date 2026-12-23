@@ -40,12 +40,16 @@ export interface ConferenceAdapter {
   }): Promise<ConferenceParticipantPage>;
   inviteConferenceParticipant(call: unknown, user: unknown, options: { video: boolean; signal?: AbortSignal }): Promise<unknown>;
   leaveConference(call: unknown, source: number): Promise<void>;
+  /** Available in ntgcalls >= 4.0.0-rc02; removes participants and broadcasts the rekey block. */
+  deleteConferenceParticipants?(call: unknown, options: {
+    onlyLeft: boolean; kick: boolean; ids: bigint[]; block: Buffer; signal?: AbortSignal;
+  }): Promise<unknown>;
 }
 /** Router subscription belongs to the facade. Bytes here reflect the actual NAPI ABI, not upstream typings. */
 export interface NativeConferencePort {
   createP2pCall(id: bigint): Promise<void>;
-  initConference(id: bigint, selfUserId: bigint, lastBlock: number[] | null): Promise<ConferenceJoin>;
-  applyBlocks(id: bigint, subchain: number, nextOffset: number, blocks: number[][], fromShortPoll: boolean): Promise<void>;
+  initConference(id: bigint, selfUserId: bigint, lastBlock: Uint8Array | number[] | null): Promise<ConferenceJoin>;
+  applyBlocks(id: bigint, subchain: number, nextOffset: number, blocks: Uint8Array[], fromShortPoll: boolean): Promise<void>;
   finishSubchainRequest(id: bigint, subchain: number): Promise<void>;
   connect(id: bigint, params: string, isPresentation: boolean): Promise<void>;
   stop(id: bigint): Promise<void>;
@@ -57,6 +61,10 @@ export interface NativeConferencePort {
   encryptMessage?(id: bigint, data: number[]): Promise<Buffer>;
   /** Available in ntgcalls >= 4.0.0-alpha03; absent in 3.0.7. */
   decryptMessage?(id: bigint, userId: bigint, data: number[]): Promise<Buffer>;
+  /** Available in ntgcalls >= 4.0.0-rc02; absent in 3.0.7/4.0.0-alpha03. */
+  createRemoveBlock?(id: bigint, userIds: bigint[]): Promise<Uint8Array | number[]>;
+  /** Available in ntgcalls >= 4.0.0-rc02; absent in 3.0.7/4.0.0-alpha03. */
+  getE2eParticipants?(id: bigint): Promise<bigint[]>;
 }
 export type ConferenceMessageInput =
   | string
@@ -65,6 +73,12 @@ export type ConferenceMessageInput =
 export interface ConferenceMessageReceipt {
   randomId: string;
   bytes: number;
+}
+export interface ConferenceRemovalReceipt {
+  userIds: bigint[];
+  blockBytes: number;
+  onlyLeft: boolean;
+  kick: boolean;
 }
 export interface ConferenceMessageEvent {
   handle: ConferenceHandle;
@@ -90,6 +104,8 @@ interface Session {
   nativeCreated: boolean; member: boolean; abort: AbortController; options: ConferenceOptions;
   tail: Promise<unknown>; leaving?: Promise<void>; seen: [Map<number, string>, Map<number, string>];
   participants: Map<bigint, ConferenceParticipant>; participantVersion: number;
+  /** Original join reference (slug/invite message) usable before membership is granted. */
+  joinRef?: ConferenceRef;
   videos: Map<string, { userId: bigint; groups: string }>;
   detachAbort?: () => void;
   outbound: Buffer[]; applying: number; emoji: string | null; verificationPending: boolean;
@@ -144,8 +160,12 @@ export class ConferenceController {
     const applicationEncryption =
       typeof this.ports.native.encryptMessage === 'function' &&
       typeof this.ports.native.decryptMessage === 'function';
-    return Object.freeze({ nativeVersion: applicationEncryption ? '4.0.0+' : '3.0.7', coreLifecycle, removeParticipants: false,
-      rekey: false, applicationEncryption, cryptoHealth: false,
+    const removeParticipants =
+      typeof (this.ports.native as any).createRemoveBlock === 'function' &&
+      typeof (this.ports.adapter as any).deleteConferenceParticipants === 'function';
+    const e2eParticipants = typeof (this.ports.native as any).getE2eParticipants === 'function';
+    return Object.freeze({ nativeVersion: applicationEncryption ? '4.0.0+' : '3.0.7', coreLifecycle, removeParticipants,
+      rekey: false, applicationEncryption, cryptoHealth: false, e2eParticipants,
       fullSecurityConformance: false, liveVerified: false });
   }
   private requireCore(): void {
@@ -182,7 +202,7 @@ export class ConferenceController {
     if (!self.authorized || self.isBot || self.userId <= 0n) fail('Conference requires an authorized user session');
     const info = await this.ports.adapter.getConferenceInfo(ref, options.signal);
     if (!info.conference) fail('The reference is not a conference');
-    const s = this.newSession(self.userId, options); s.info = info;
+    const s = this.newSession(self.userId, options); s.info = info; s.joinRef = ref;
     try {
       await this.joinExisting(s);
       return s.handle;
@@ -193,7 +213,7 @@ export class ConferenceController {
     const options = s.options;
     for (let attempt = 0; attempt < 3; attempt++) {
       this.active(s);
-        const result = await this.rpc(s, (signal) => this.ports.adapter.getChainBlocks(info.call, 0, -1, 1, signal));
+        const result = await this.rpc(s, (signal) => this.ports.adapter.getChainBlocks(s.joinRef ?? info.call, 0, -1, 1, signal));
         this.active(s);
         const main = chains(result).filter((update) => update.callId === info.id && update.subchain === 0);
         main.forEach(validateChain);
@@ -201,7 +221,8 @@ export class ConferenceController {
         if (!lastBlock) fail('No main server block available for conference join');
         const join = await this.prepare(s, lastBlock);
         try {
-          const joined = await this.rpc(s, (signal) => this.ports.adapter.joinConference(info.call, join, {
+          const joinCall = s.joinRef ?? info.call;
+          const joined = await this.rpc(s, (signal) => this.ports.adapter.joinConference(joinCall, join, {
             muted: options.muted ?? true, videoStopped: options.videoStopped ?? true, signal,
           }), (late) => this.ports.adapter.leaveConference(late.info.call, s.source));
           if (joined.info.id !== info.id) fail('Conference join returned a different call');
@@ -292,7 +313,7 @@ export class ConferenceController {
   private async prepare(s: Session, lastBlock: Buffer | null): Promise<ConferenceJoin> {
     this.active(s);
     await this.ports.native.createP2pCall(s.nativeId); s.nativeCreated = true;
-    const join = await this.ports.native.initConference(s.nativeId, s.selfUserId, lastBlock ? Array.from(lastBlock) : null);
+    const join = await this.ports.native.initConference(s.nativeId, s.selfUserId, lastBlock ? Buffer.from(lastBlock) : null);
     this.active(s);
     if (join.publicKey.length !== 32 || join.block.length < 4 || Buffer.from(join.block).readUInt32LE() !== 0x639a3db6) fail('Invalid native conference join material');
     let payload: any;
@@ -317,15 +338,20 @@ export class ConferenceController {
     while (s.outbound.length) await this.broadcast(s, s.outbound.shift()!);
     this.armPoll(s);
   }
-  private async consume(s: Session, value: unknown, origin: 'join-response' | 'passive' | 'poll-response'): Promise<void> {
+  private async consume(
+    s: Session,
+    value: unknown,
+    origin: 'join-response' | 'passive' | 'poll-response',
+  ): Promise<void> {
     if (!s.info || s.stopped || (!s.joined && origin !== 'join-response')) return;
     for (const update of chains(value)) {
       if (update.callId !== s.info.id) continue;
       validateChain(update);
-      const start = update.nextOffset - update.blocks.length;
+      const blocks = update.blocks;
+      const start = update.nextOffset - blocks.length;
       const seen = s.seen[update.subchain];
-      const fingerprints = update.blocks.map((block) => createHash('sha256').update(block).digest('hex'));
-      for (let index = 0; index < update.blocks.length; index++) {
+      const fingerprints = blocks.map((block) => createHash('sha256').update(block).digest('hex'));
+      for (let index = 0; index < blocks.length; index++) {
         const previous = seen.get(start + index);
         if (previous && previous !== fingerprints[index]) fail('Conflicting block at an accepted offset');
       }
@@ -336,18 +362,24 @@ export class ConferenceController {
           this.scheduleGap(s, update.subchain); continue;
         }
         skip = Math.max(0, s.nextOffset[update.subchain] - start);
-        if (skip >= update.blocks.length) continue;
+        if (skip >= blocks.length) continue;
       }
-      if (update.subchain === 0 && update.blocks.length > skip) {
+      if (update.subchain === 0 && blocks.length > skip) {
         s.emoji = null; s.verificationPending = true; this.armPoll(s);
       }
       s.applying++;
       try {
+        // ntgcalls 4.0.0-rc02 needs the join echo as a short-poll style bootstrap:
+        // a non-member cannot fetch the full main chain, and applying only the
+        // join block as a normal block leaves the fresh session waiting at height 0
+        // (or applying genesis first permanently fails it). Short-poll apply lets
+        // native adopt the server join block as its initial chain snapshot.
+        const fromShortPoll = origin === 'poll-response' || (origin === 'join-response' && s.joinRef !== undefined);
         await this.ports.native.applyBlocks(s.nativeId, update.subchain, update.nextOffset,
-          update.blocks.slice(skip).map((block) => Array.from(block)), origin === 'poll-response');
+          blocks.slice(skip), fromShortPoll);
       } finally { s.applying--; }
       this.active(s);
-      for (let index = skip; index < update.blocks.length; index++) seen.set(start + index, fingerprints[index]);
+      for (let index = skip; index < blocks.length; index++) seen.set(start + index, fingerprints[index]);
       while (seen.size > 1024) seen.delete(seen.keys().next().value!);
       s.nextOffset[update.subchain] = update.nextOffset;
       s.joined = s.nextOffset.every((offset) => offset >= 0);
@@ -587,8 +619,55 @@ export class ConferenceController {
       await this.installParticipants(s, snapshot);
     });
   }
-  async removeConferenceParticipants(_handle: ConferenceHandle, _users: unknown[], _options: { kick?: boolean; onlyLeft?: boolean } = {}): Promise<never> {
-    throw new UnsupportedNativeCapabilityError('removal/rekey');
+  async removeConferenceParticipants(
+    handle: ConferenceHandle,
+    users: unknown[],
+    options: { kick?: boolean; onlyLeft?: boolean } = {},
+  ): Promise<ConferenceRemovalReceipt> {
+    if (typeof this.ports.native.createRemoveBlock !== 'function') {
+      throw new UnsupportedNativeCapabilityError('removal/rekey');
+    }
+    if (typeof this.ports.adapter.deleteConferenceParticipants !== 'function') {
+      fail('Conference adapter capability missing: deleteConferenceParticipants');
+    }
+    const s = this.session(handle);
+    this.active(s);
+    if (!s.joined || !s.info) fail('Conference session is not joined');
+    if (!Array.isArray(users) || users.length === 0) fail('At least one participant is required');
+    const ids: bigint[] = [];
+    for (const user of users) {
+      let id: bigint;
+      if (typeof user === 'bigint') id = user;
+      else if (typeof user === 'number' && Number.isSafeInteger(user)) id = BigInt(user);
+      else if (typeof user === 'string' && /^\d+$/.test(user)) id = BigInt(user);
+      else {
+        const raw = user as Record<string, any> | null;
+        if (raw && (raw.userId !== undefined || raw.id !== undefined)) id = long(raw.userId ?? raw.id);
+        else fail('Participant must be a numeric user id');
+      }
+      if (id <= 0n) fail('Invalid participant id');
+      if (id === s.selfUserId) fail('Cannot remove the current session user');
+      if (!ids.includes(id)) ids.push(id);
+    }
+    const block = Buffer.from(await this.ports.native.createRemoveBlock(s.nativeId, ids));
+    if (!block.length) fail('Native createRemoveBlock returned an empty block');
+    const onlyLeft = options.onlyLeft === true;
+    const kick = options.kick === true;
+    const result = await this.rpc(s, (signal) => this.ports.adapter.deleteConferenceParticipants!(s.info!.call, {
+      onlyLeft, kick, ids, block, signal,
+    }));
+    this.active(s);
+    await this.consume(s, result, 'passive');
+    return { userIds: ids, blockBytes: block.length, onlyLeft, kick };
+  }
+  async getE2eParticipants(handle: ConferenceHandle): Promise<bigint[]> {
+    if (typeof this.ports.native.getE2eParticipants !== 'function') {
+      throw new UnsupportedNativeCapabilityError('e2e participants');
+    }
+    const s = this.session(handle);
+    this.active(s);
+    if (!s.joined || !s.info) fail('Conference session is not joined');
+    return (await this.ports.native.getE2eParticipants(s.nativeId)).map((id) => BigInt(id));
   }
   async rekeyConference(_handle: ConferenceHandle): Promise<never> { throw new UnsupportedNativeCapabilityError('rekey'); }
   async sendConferenceMessage(handle: ConferenceHandle, message: ConferenceMessageInput): Promise<ConferenceMessageReceipt> {

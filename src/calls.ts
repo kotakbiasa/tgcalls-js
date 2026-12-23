@@ -176,7 +176,7 @@ export class P2PCallManager {
       throw new Error('This MTProto adapter does not support P2P calls (need a GramJS/teleproto or mtcute client with the phone.* methods).');
     }
     // Native → Telegram signaling relay (group calls never fire this).
-    const relay = (chatId: bigint, data: Buffer): void => { void this.relayOut(chatId, data); };
+    const relay = (chatId: bigint, data: Uint8Array): void => { void this.relayOut(chatId, Buffer.from(data)); };
     if (this.events) {this.nativeSubscriptions.push(this.events.on('signalingData', relay));}
     else {this.ntg.onSignalingData(relay);}
     if (this.events) {
@@ -355,7 +355,7 @@ export class P2PCallManager {
       const gB = await this.ntg.initExchange(peerId, { g: dh.g, p: jsBytes(dh.p), random: jsBytes(dh.random) }, jsBytes(pc.gAHash));
       step(`initExchange ok gB.len=${(gB as unknown as Buffer)?.length}`);
       const protocol = NTgCalls.getProtocol();
-      await this.adapter.acceptCall!(callId, accessHash, gB, protocol);
+      await this.adapter.acceptCall!(callId, accessHash, Buffer.from(gB), protocol);
       step('acceptCall ok');
     } catch (e) {
       const err = e instanceof Error ? e : new Error(String(e));

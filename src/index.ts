@@ -76,6 +76,7 @@ import {
   type ConferenceMessageEvent,
   type ConferenceMessageInput,
   type ConferenceMessageReceipt,
+  type ConferenceRemovalReceipt,
   type ConferenceRef,
   type ConferenceOptions,
   type NativeConferencePort,
@@ -1648,6 +1649,12 @@ export class TgCallsClient {
       ...(typeof ntgAny.decryptMessage === 'function'
         ? { decryptMessage: (id: bigint, userId: bigint, data: number[]) => ntgAny.decryptMessage(id, userId, data) }
         : {}),
+      ...(typeof ntgAny.createRemoveBlock === 'function'
+        ? { createRemoveBlock: (id: bigint, userIds: bigint[]) => ntgAny.createRemoveBlock(id, userIds) }
+        : {}),
+      ...(typeof ntgAny.getE2eParticipants === 'function'
+        ? { getE2eParticipants: (id: bigint) => ntgAny.getE2eParticipants(id) }
+        : {}),
     };
     const controller = new ConferenceController({ native, adapter: adapter as ConferenceAdapter,
       allocateNativeId: () => this.allocateFeatureId(),
@@ -1710,9 +1717,10 @@ export class TgCallsClient {
     return this.conferences().inviteConferenceParticipants(handle, users, options);
   }
   leaveConference(handle: ConferenceHandle): Promise<void> { return this.conferences().leaveConference(handle); }
-  removeConferenceParticipants(handle: ConferenceHandle, users: ChatRef[], options: { kick?: boolean; onlyLeft?: boolean } = {}): Promise<never> {
+  removeConferenceParticipants(handle: ConferenceHandle, users: ChatRef[], options: { kick?: boolean; onlyLeft?: boolean } = {}): Promise<ConferenceRemovalReceipt> {
     return this.conferences().removeConferenceParticipants(handle, users, options);
   }
+  getE2eParticipants(handle: ConferenceHandle): Promise<bigint[]> { return this.conferences().getE2eParticipants(handle); }
   sendConferenceMessage(handle: ConferenceHandle, message: ConferenceMessageInput): Promise<ConferenceMessageReceipt> { return this.conferences().sendConferenceMessage(handle, message); }
   rekeyConference(handle: ConferenceHandle): Promise<never> { return this.conferences().rekeyConference(handle); }
 

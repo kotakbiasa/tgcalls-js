@@ -212,7 +212,7 @@ calls `exchangeKeys(gB, 0)` (the native core computes the fingerprint) and then
 `phone.confirmCall(gA, keyFingerprint)`. `phone.requestCall` returns
 `USER_PRIVACY_RESTRICTED` when the callee only accepts calls from contacts.
 
-An experimental native conference core is available on this branch. Full security conformance, removal/rekey and encrypted in-call messages remain blocked on native 3.0.7; see [Roadmap APIs](roadmap-api.md#experimental-conference-core).
+An experimental native conference core is available on this branch. `ntgcalls >= 4.0.0-rc02` enables encrypted in-call messages, native E2E participant introspection and participant removal with implicit chain rekey; explicit rekey and full security conformance remain pending. See [Roadmap APIs](roadmap-api.md#conference-core-experimental).
 
 #### Lifecycle
 
@@ -373,7 +373,7 @@ All extend `TgCallsError` (which extends `Error`); `error.name` is the class nam
 | `UnrecognizedClientError` | — | the `client` is neither GramJS-family, mtcute, nor an adapter |
 | `RtmpPublisherError` | — | invalid RTMP URL/key, unsupported source, or ffmpeg publisher error |
 | `ConferenceProtocolError` | — | invalid conference subchain block, offset, or missing adapter capability |
-| `UnsupportedNativeCapabilityError` | `capability: string` | native `ntgcalls` binary lacks the requested conference capability (e.g. `encryptMessage` on `3.0.7`) |
+| `UnsupportedNativeCapabilityError` | `capability: string` | native `ntgcalls` binary lacks the requested conference capability (e.g. `createRemoveBlock` on `3.0.7`, or explicit `rekey`) |
 | `PersistenceError` | `code: PersistenceErrorCode` | state file validation, version mismatch, size limit, lock, or I/O failure |
 
 ## Adapters
