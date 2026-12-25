@@ -118,6 +118,11 @@ export function requireMediaExecutable(executable: string, binary: 'ffmpeg' | 'f
   throw new MediaDependencyError(binary, executable, binary === 'ffmpeg' ? 'ffmpegPath' : 'ffprobePath');
 }
 
+function hasMediaExecutable(executable: string): boolean {
+  try { requireMediaExecutable(executable, 'ffmpeg'); return true; }
+  catch { return false; }
+}
+
 function formatTrimmed(n: number, digits: number): string {
   return n.toFixed(digits).replace(/\.?0+$/, '');
 }
@@ -209,6 +214,10 @@ export const mediaProbe: { getInfo?: typeof NTgCalls.getMediaInfo } = {
  * Describe a local file for the decoder built into ntgcalls 4.x, or return
  * undefined when ffmpeg is needed: seek, volume, speed and filters, surround
  * audio, anything that is not a regular file, or media ntgcalls cannot decode.
+ *
+ * ffmpeg is preferred when it is installed: rc04 goes silent for 3 to 4 seconds
+ * when a call switches between its own decoder and a shell source, for example
+ * at the first setVolume(). `nativeFilePlayback: true` always decodes natively.
  */
 export async function nativeFileAudioDescription(
   source: AudioSource,
@@ -216,6 +225,7 @@ export async function nativeFileAudioDescription(
   playback?: PlaybackFilterOptions,
 ): Promise<AudioDescription | undefined> {
   if (source.kind !== 'file' || opts.nativeFilePlayback === false) {return undefined;}
+  if (opts.nativeFilePlayback !== true && hasMediaExecutable(opts.ffmpegPath ?? 'ffmpeg')) {return undefined;}
   if ((playback?.startSec ?? 0) > 0 || (playback?.volume ?? 100) !== 100 || (playback?.speed ?? 1) !== 1
     || resolveAudioFilterExpression(playback?.filter)) {return undefined;}
   if (!mediaProbe.getInfo) {return undefined;}
@@ -238,7 +248,7 @@ export async function nativeFileAudioDescription(
 }
 
 /**
- * Microphone description for playback: native decoding when possible, ffmpeg otherwise.
+ * Microphone description for playback: ffmpeg, or native decoding as nativeFileAudioDescription() describes.
  * Pass `withVideo` when a video channel plays the same file, so ffmpeg keeps both in sync.
  */
 export async function playbackAudioDescription(

@@ -21,7 +21,7 @@ new TgCallsClient(options: TgCallsOptions)
 | `statePath` | `string` | — | Opt-in desired group state file path (no auto-join on construction) |
 | `persistence` | `{ allowShell?: boolean; maxBytes?: number }` | `{ allowShell: false, maxBytes: 1048576 }` | State store options when `statePath` is set |
 | `restore` | `ResumeControllerOptions` | — | Options for `resumeFromState()` (e.g. `allowShell`, `resolveSource`) |
-| `nativeFilePlayback` | `boolean` | `true` | Decode local audio files inside `ntgcalls` 4.x when no video, seek, volume, speed or filter is requested; other cases use ffmpeg |
+| `nativeFilePlayback` | `boolean` | only without ffmpeg | Decode local audio files inside `ntgcalls` 4.x when no video, seek, volume, speed or filter is requested. By default only when ffmpeg is not installed. `true` prefers it over ffmpeg, but switching between the two (such as the first `setVolume()`) is silent for 3 to 4 s; `false` always uses ffmpeg |
 | `ffmpegPath` | `string` | `"ffmpeg"` | ffmpeg binary |
 | `ffprobePath` | `string` | `"ffprobe"` | ffprobe binary |
 | `ytDlpPath` | `string` | `"yt-dlp"` | yt-dlp binary |

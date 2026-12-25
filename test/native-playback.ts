@@ -23,7 +23,8 @@ const song = { kind: 'file' as const, path: wav('song.wav', 2) };
 const corrupt = { kind: 'file' as const, path: path.join(dir, 'corrupt.mp4') };
 fs.writeFileSync(corrupt.path, 'This is not a media container.');
 const noFfmpeg = { client: {} as never, ffmpegPath: path.join(dir, 'missing-ffmpeg') };
-const withFfmpeg = { client: {} as never, ffmpegPath: process.execPath }; // any executable: commands are only built
+const ffmpegFirst = { client: {} as never, ffmpegPath: process.execPath }; // any executable: commands are only built
+const withFfmpeg = { ...ffmpegFirst, nativeFilePlayback: true };
 
 try {
   // Native, and no ffmpeg needed at all.
@@ -31,6 +32,10 @@ try {
     mediaSource: MediaSource.FILE, input: song.path, sampleRate: 48000, channelCount: 2, keepOpen: false, format: Format.AUTO,
   });
   assert.equal((await playbackAudioDescription(song, noFfmpeg, { volume: 100, speed: 1, filter: 'off', startSec: 0 })).mediaSource, MediaSource.FILE);
+
+  // With ffmpeg installed a track stays on one decoder, because switching is silent for seconds.
+  assert.equal((await playbackAudioDescription(song, ffmpegFirst)).mediaSource, MediaSource.SHELL, 'ffmpeg is the default');
+  assert.equal((await playbackAudioDescription(song, withFfmpeg)).mediaSource, MediaSource.FILE, 'opt-in');
 
   // Everything native decoding does not cover goes through ffmpeg.
   for (const [why, playback] of Object.entries({
@@ -68,7 +73,7 @@ try {
     const adapter: any = { isAdapter: true, resolveChatId: async (id: bigint) => id, getGroupCall: async () => ({ id: 1n, accessHash: 2n }),
       joinGroupCall: async () => '{}', extractConnectionParams: (x: string) => x, leaveGroupCall: async () => {},
       installUpdateHandler: () => () => {}, dispose: () => {} };
-    const tg = new TgCallsClient({ client: adapter, ffmpegPath: process.execPath });
+    const tg = new TgCallsClient({ client: adapter, ffmpegPath: process.execPath, nativeFilePlayback: true });
     for (const [name, value] of Object.entries({ createCall: async () => '{"ssrc":1}', connect: async () => {}, stop: async () => {},
       mute: async () => true, unmute: async () => true, onStreamEnd: () => {}, onConnectionChange: () => {}, onRemoteSourceChange: () => {},
       setStreamSources: async (_id: bigint, mode: StreamMode, media: any) => { if (mode === StreamMode.CAPTURE) sent.push(media.microphone); },

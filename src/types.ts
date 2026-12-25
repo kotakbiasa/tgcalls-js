@@ -152,8 +152,10 @@ export interface TgCallsOptions {
   /** Default idle timeout in ms before leaving an empty/idle group call (0/undefined = disabled). */
   idleTimeoutMs?: number;
   /**
-   * Decode local files inside ntgcalls instead of ffmpeg when no video, seek, volume,
-   * speed or filter is requested (default true). Unsupported files still use ffmpeg.
+   * Decode local files inside ntgcalls when no video, seek, volume, speed or filter is
+   * requested. By default this happens only when ffmpeg is not installed. `true` prefers
+   * it over ffmpeg, but the first volume, speed, filter or seek change of a track is then
+   * followed by 3 to 4 seconds of silence. `false` always uses ffmpeg.
    */
   nativeFilePlayback?: boolean;
   /** ffmpeg binary (default "ffmpeg"). */
