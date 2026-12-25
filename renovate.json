@@ -3,6 +3,7 @@
   "extends": [
     "config:recommended"
   ],
+  "baseBranchPatterns": ["main", "beta"],
   "ignoreDeps": [
     "vitest",
     "@vitest/coverage-v8",
