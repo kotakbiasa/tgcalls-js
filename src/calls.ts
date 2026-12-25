@@ -19,7 +19,7 @@ import { NTgCalls, StreamMode, MediaSource, ConnectionState, StreamDevice } from
 import type { MTProtoAdapter } from './adapters/types.js';
 import type { AudioSource, TgCallsOptions, VideoOptions } from './types.js';
 import { asBigInt0 } from './adapters/utils.js';
-import { audioDescription, deviceVideoDescription, probeVideo, recordingDescription, videoDescription } from './media.js';
+import { audioDescription, deviceVideoDescription, ffmpegRecording, probeVideo, videoDescription } from './media.js';
 import { isTerminalConnectionState, type NativeEventRouter } from './native-events.js';
 
 export interface ListenCallsOptions {
@@ -103,6 +103,8 @@ interface ActiveRecording {
   fps: number;
   frames: number;
   segment: number;
+  /** Resolves when ffmpeg completed the audio file, after the call stopped. */
+  finished: () => Promise<void>;
   writeError?: Error;
 }
 
@@ -152,6 +154,8 @@ export class P2PCallManager {
   private readonly rec: NormalizedRecord | null;
   /** Record targets reserved by in-flight outgoing calls (before their session exists). */
   private readonly reservedRecordTargets = new Set<string>();
+  /** Teardowns still running, for example while a recording is completed. */
+  private readonly closings = new Set<Promise<void>>();
   /** Set by stop(): late onIncoming decisions must not accept new calls. */
   private stopped = false;
 
@@ -234,6 +238,8 @@ export class P2PCallManager {
       await this.teardownSession(s, 'stop', { discardRemote: true });
     }
     this.sessions.clear();
+    // Calls the other side ended just now may still be completing their recording.
+    await Promise.allSettled([...this.closings]);
   }
 
   /** Active P2P call peer ids. */
@@ -523,15 +529,14 @@ export class P2PCallManager {
     // PLAYBACK camera makes native deliver remote video frames to onFrames().
     const recOpt = s.recordOptions;
     if (recOpt) {
-      const playback: Record<string, unknown> = {
-        microphone: recordingDescription(recOpt.audioPath, 48000, 1, this.opts.ffmpegPath ?? 'ffmpeg'),
-      };
+      const { microphone, finished } = ffmpegRecording(recOpt.audioPath, 48000, 1, this.opts.ffmpegPath ?? 'ffmpeg');
+      const playback: Record<string, unknown> = { microphone };
       if (recOpt.video) {
         const rawPath = `${recOpt.outPath}.video.i420`;
         s.record = {
           video: true, outPath: recOpt.outPath, audioPath: recOpt.audioPath, rawPath,
           fd: fs.openSync(rawPath, 'w'),
-          width: recOpt.width ?? 0, height: recOpt.height ?? 0, fps: recOpt.fps, frames: 0, segment: 1,
+          width: recOpt.width ?? 0, height: recOpt.height ?? 0, fps: recOpt.fps, frames: 0, segment: 1, finished,
         };
         playback.camera = {
           mediaSource: MediaSource.EXTERNAL,
@@ -541,7 +546,7 @@ export class P2PCallManager {
       } else {
         s.record = {
           video: false, outPath: recOpt.outPath, audioPath: recOpt.audioPath, rawPath: '',
-          fd: -1, width: 0, height: 0, fps: 0, frames: 0, segment: 1,
+          fd: -1, width: 0, height: 0, fps: 0, frames: 0, segment: 1, finished,
         };
       }
       await this.ntg.setStreamSources(s.peerId, StreamMode.PLAYBACK, playback as never);
@@ -595,7 +600,10 @@ export class P2PCallManager {
         this.emitState?.(s.peerId, ConnectionState.CLOSED);
       }
     })();
-    return s.closing;
+    const closing = s.closing;
+    this.closings.add(closing);
+    void closing.catch(() => {}).finally(() => { this.closings.delete(closing); });
+    return closing;
   }
 
   /**
@@ -620,6 +628,7 @@ export class P2PCallManager {
       }
       return;
     }
+    await rec.finished().catch((error: Error) => { rec.writeError ??= error; });
     if (rec.fd >= 0) {
       try { fs.closeSync(rec.fd); } catch { /* already closed */ }
     }

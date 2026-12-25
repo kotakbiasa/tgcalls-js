@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Fix truncated or empty recordings:** `ntgcalls` 3.x kills ffmpeg when a recording stops, so the last buffered part was lost and short files stayed at 0 bytes. ffmpeg now completes the file, and `stopRecording()` returns when it is ready; if ffmpeg fails, `recordingError` is emitted. Also applies to P2P recordings. Not available on Windows.
 - **`dispose()` always finishes:** a failing step, such as a conference that cannot be left, no longer keeps group calls connected and update handlers installed. The error is thrown after everything else is cleaned up.
 - **Gemini Live reports a closed session:** when the server closes the WebSocket, `onError` is called, `isReady` becomes `false` and the call's frame listeners are removed.
 - **Frame subscriptions in group calls no longer replace each other:** `onAudioFrame()`, `onVideoFrame()` and `enableSpeakerOutput()` share one playback description, which returns after a recording stops. `onAudioFrame()` and `onVideoFrame()` keep working after a stream viewer rejoins.

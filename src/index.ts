@@ -57,7 +57,8 @@ import {
   audioDescription,
   deviceVideoDescription,
   videoDescription,
-  recordingDescription,
+  ffmpegRecording,
+  type FfmpegRecording,
   playbackRate,
   requireMediaExecutable,
   resolveAudioFilterExpression,
@@ -197,6 +198,8 @@ export class TgCallsClient {
   private conferenceController?: ConferenceController;
   /** EXTERNAL sinks requested per group call; reapplied when a recording releases PLAYBACK. */
   private readonly groupPlayback = new Map<bigint, MediaDescription>();
+  /** ffmpeg processes of mixed recordings, awaited when the recording stops. */
+  private readonly ffmpegRecordings = new Map<bigint, FfmpegRecording>();
   private readonly folderRecorders = new Map<bigint, FolderRecorder>();
   private readonly recordingOperations = new Map<bigint, Promise<unknown>>();
   private readonly groupParticipants = new Map<bigint, GroupParticipantController>();
@@ -1629,9 +1632,10 @@ export class TgCallsClient {
         return info;
       }
       const sampleRate = options.sampleRate ?? 48000, channels = options.channels ?? 1;
-      const microphone = recordingDescription(target, sampleRate, channels, this.opts.ffmpegPath ?? 'ffmpeg');
+      const encoder = ffmpegRecording(target, sampleRate, channels, this.opts.ffmpegPath ?? 'ffmpeg');
       await this.stopRecordingInner(id);
-      await this.ntg.setStreamSources(this.nativeGroupId(id), StreamMode.PLAYBACK, { microphone });
+      await this.ntg.setStreamSources(this.nativeGroupId(id), StreamMode.PLAYBACK, { microphone: encoder.microphone });
+      this.ffmpegRecordings.set(id, encoder);
       const info: RecordingInfo = { path: target, mode: 'mixed', sampleRate, channels, startedAt: Date.now() };
       this.recordings.set(id, info);
       await this.persistGroup(id);
@@ -1659,7 +1663,7 @@ export class TgCallsClient {
   }
 
   private async stopRecordingInner(id: bigint, reason = 'stop'): Promise<string | null> {
-    const info = this.recordings.get(id), folder = this.folderRecorders.get(id);
+    const info = this.recordings.get(id), folder = this.folderRecorders.get(id), encoder = this.ffmpegRecordings.get(id);
     if (!info && !folder) return null;
     try {
       if (folder) await folder.stop(reason);
@@ -1667,11 +1671,13 @@ export class TgCallsClient {
     } finally {
       this.folderRecorders.delete(id);
       this.recordings.delete(id);
+      this.ffmpegRecordings.delete(id);
+      await encoder?.finished().catch((error) => this.emit('recordingError', id, error));
     }
     return info?.path ?? folder!.path;
   }
 
-  /** Drain and finalize the active folder recorder before returning its directory. */
+  /** Stop the active recording and return its path once the file (or folder) is complete. */
   async stopRecording(chat: ChatRef): Promise<string | null> {
     const id = await this.resolveChatId(chat);
     return this.recordingOperation(id, async () => {

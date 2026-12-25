@@ -4,7 +4,9 @@
  */
 
 import { spawn } from 'child_process';
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { MediaDependencyError, TgCallsError } from './errors.js';
 import { MediaSource, NTgCalls, type DeviceInfo, type MediaDevices } from 'ntgcalls';
@@ -201,24 +203,69 @@ export function audioDescription(source: AudioSource, opts: TgCallsOptions, play
  * Build the PLAYBACK microphone AudioDescription that records incoming call
  * audio. ntgcalls mixes all remote speakers (its ThreadedAudioMixer) and pipes
  * s16le PCM to this shell command's stdin; ffmpeg encodes it to `path`
- * (container inferred from the extension, e.g. .wav / .mp3 / .opus). Stopping
- * the recording destroys the native writer, which SIGTERMs ffmpeg so it
- * finalizes the container cleanly.
+ * (container inferred from the extension, e.g. .wav / .mp3 / .opus).
+ *
+ * ntgcalls 3.x kills this command with SIGKILL when the recording stops, which
+ * would lose what ffmpeg has buffered. With `doneFile`, ffmpeg runs in a
+ * subshell that survives, sees the end of its input and completes the file; its
+ * exit code is then written to `doneFile`. Not available on Windows.
  */
 export function recordingDescription(
   path: string,
   sampleRate = 48000,
   channels = 1,
   ffmpegPath = 'ffmpeg',
+  doneFile?: string,
 ) {
   const ffmpeg = shellQuote(requireMediaExecutable(ffmpegPath, 'ffmpeg'));
-  const input = `${ffmpeg} -loglevel error -f s16le -ar ${sampleRate} -ac ${channels} -i pipe:0 -y ${shellQuote(path)}`;
+  const encode = `${ffmpeg} -loglevel error -f s16le -ar ${sampleRate} -ac ${channels} -i pipe:0 -y ${shellQuote(path)}`;
+  const input = doneFile === undefined || process.platform === 'win32' ? encode
+    : `sh -c '(done=$1; shift; : >"$done"; "$@"; echo $? >"$done"); exit' sh ${shellQuote(doneFile)} ${encode}`;
   return {
     mediaSource: MediaSource.SHELL,
     input,
     sampleRate,
     channelCount: channels,
     keepOpen: false,
+  };
+}
+
+/** How long a stopped recording may take to complete its file. */
+const RECORDING_FINISH_TIMEOUT_MS = 15_000;
+/** A command that left no trace after this time was never started. */
+const RECORDING_START_GRACE_MS = 500;
+
+export interface FfmpegRecording {
+  microphone: ReturnType<typeof recordingDescription>;
+  /** Call after PLAYBACK was cleared: resolves when ffmpeg completed the file, rejects when it failed. */
+  finished(): Promise<void>;
+}
+
+/** A recordingDescription() whose completion can be awaited. */
+export function ffmpegRecording(file: string, sampleRate = 48000, channels = 1, ffmpegPath = 'ffmpeg'): FfmpegRecording {
+  const doneFile = path.join(os.tmpdir(), `tgcalls-recording-${randomUUID()}`);
+  const microphone = recordingDescription(file, sampleRate, channels, ffmpegPath, doneFile);
+  return {
+    microphone,
+    async finished() {
+      if (process.platform === 'win32') {return;}
+      const stoppedAt = Date.now();
+      try {
+        for (;;) {
+          const state = await fs.promises.readFile(doneFile, 'utf8').catch(() => null);
+          const waited = Date.now() - stoppedAt;
+          if (state?.endsWith('\n')) {
+            if (state.trim() !== '0') {throw new TgCallsError(`ffmpeg could not write ${file} (exit code ${state.trim()})`);}
+            return;
+          }
+          if (state === null && waited > RECORDING_START_GRACE_MS) {return;}
+          if (waited > RECORDING_FINISH_TIMEOUT_MS) {throw new TgCallsError(`ffmpeg did not finish writing ${file} in time`);}
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+      } finally {
+        await fs.promises.rm(doneFile, { force: true }).catch(() => { /* left for the OS to clean */ });
+      }
+    },
   };
 }
 

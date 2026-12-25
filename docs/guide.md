@@ -127,7 +127,8 @@ tg.isRecording(chatId);                               // false now
 ntgcalls mixes all remote speakers natively and pipes PCM to ffmpeg, which encodes
 to the path (container from the extension). Options: `{ sampleRate: 48000, channels: 1 }`.
 One recording per chat; starting again replaces it. Leaving the call stops it too.
-After `stopRecording`, give ffmpeg a moment to finalize before reading the file.
+`stopRecording` resolves once ffmpeg has completed the file. If ffmpeg fails, `recordingError` is emitted.
+On Windows, `ntgcalls` 3.x can still cut off the end of a recording.
 
 ## P2P calls (incoming)
 
