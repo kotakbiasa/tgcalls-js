@@ -73,7 +73,7 @@ import { TgCallsClient, pcmCommand, videoDescription } from '../src/index.js';
 
     await tg.setVolume(chatId, 60);
     assert.equal(tg.getPlaybackControls(chatId).volume, 60);
-    assert.ok(sources.at(-1)!.includes('-ss 15 -i '), 'setVolume resumes near current time()');
+    assert.ok(sources.at(-1)!.includes('-ss 45 -i '), 'setVolume continues 15 s after the seek position');
     assert.ok(sources.at(-1)!.includes('-af volume=0.6 '));
 
     await tg.setSpeed(chatId, 1.5);
@@ -110,14 +110,14 @@ import { TgCallsClient, pcmCommand, videoDescription } from '../src/index.js';
     await tg.setLoop(chatId, 'one');
     assert.equal(tg.getLoop(chatId), 'one');
     streamEndCb!(chatId, StreamType.AUDIO);
-    await new Promise((r) => setTimeout(r, 20));
+    await new Promise((r) => setTimeout(r, 1050)); // a repeat waits until the track is 1 s old
     assert.deepEqual(tg.getCurrent(chatId), { kind: 'file', path: '/tmp/track1.mp3' });
     assert.equal(tg.getQueue(chatId).length, 1);
 
     // loop = 'all': rotates track1 to back and plays track2
     await tg.setLoop(chatId, 'all');
     streamEndCb!(chatId, StreamType.AUDIO);
-    await new Promise((r) => setTimeout(r, 20));
+    await new Promise((r) => setTimeout(r, 1050));
     assert.deepEqual(tg.getCurrent(chatId), { kind: 'file', path: '/tmp/track2.mp3' });
     assert.deepEqual(tg.getQueue(chatId), [{ kind: 'file', path: '/tmp/track1.mp3' }]);
 

@@ -133,7 +133,9 @@ getQueue(chat: ChatRef): AudioSource[]                       // sync; copy
 - `enqueue` / `then` — queue a track after the current one. Joins if no call is
   active; starts immediately if the call is idle; otherwise appends to the queue.
 - `skip` — jump to the next queued track (or the hold track). With nothing queued,
-  pauses playback (the call stays open).
+  pauses playback (the call stays open); a new track then starts at once, and
+  `resume()` continues the skipped one. With loop `'all'`, the skipped track moves
+  to the end of the queue.
 - `playOnHold` — set a track looped while the queue is empty (hold music); `null` clears it.
 - `clearQueue` — empty the queue and clear the hold track (current track keeps playing).
 - `getCurrent` / `getQueue` — inspect the playing track and queued tracks (sync;

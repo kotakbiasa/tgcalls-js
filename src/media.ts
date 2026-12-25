@@ -76,6 +76,12 @@ export const AUDIO_FILTER_PRESETS: Record<Exclude<AudioFilterPreset, 'off' | { c
   echo: 'aecho=0.8:0.88:60:0.4',
 };
 
+/** Seconds of the source consumed per second of output: `speed`, times the tempo change of a preset. */
+export function playbackRate(playback?: PlaybackFilterOptions): number {
+  const preset = playback?.filter === 'nightcore' ? 1.25 : playback?.filter === 'vaporwave' ? 0.8 : 1;
+  return (playback?.speed ?? 1) * preset;
+}
+
 /** Resolve an AudioFilterPreset into an ffmpeg `-af` filter string (or null when off). */
 export function resolveAudioFilterExpression(filter?: AudioFilterPreset): string | null {
   if (!filter || filter === 'off') {return null;}

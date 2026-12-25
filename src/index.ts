@@ -61,6 +61,7 @@ import {
   videoDescription,
   nativeRecordingDescription,
   recordingDescription,
+  playbackRate,
   requireMediaExecutable,
   resolveAudioFilterExpression,
   resolveDeviceMetadata,
@@ -135,6 +136,9 @@ interface ViewerSession {
   options: { requireStream?: boolean };
 }
 
+/** A track may repeat at most this often, so one that ends at once cannot restart in a tight loop. */
+const MIN_REPEAT_INTERVAL_MS = 1000;
+
 export class TgCallsClient {
   /** Direct access to the underlying native instance (advanced use). */
   readonly ntg: NTgCalls;
@@ -181,7 +185,13 @@ export class TgCallsClient {
    */
   private readonly playlists = new Map<bigint, { queue: AudioSource[]; hold: AudioSource | null }>();
   private readonly playbackControls = new Map<bigint, PlaybackControls>();
-  private readonly sourceSwitches = new Map<bigint, Promise<void>>();
+  private readonly sourceSwitches = new Map<bigint, Promise<unknown>>();
+  /** Where the current source started. `ntg.time()` restarts at 0 with every new source. */
+  private readonly playing = new Map<bigint, { startSec: number; rate: number; startedAt: number }>();
+  /** Tracks paused by skip() with nothing queued; resume() continues them. */
+  private readonly skipped = new Map<bigint, AudioSource>();
+  /** Per-chat order of play/enqueue/playNext/skip, so a second call sees the join of the first. */
+  private readonly playlistOperations = new Map<bigint, Promise<unknown>>();
   private readonly pacedAudioQueues = new Map<bigint, PacedAudioQueue>();
   private readonly idleTimers = new Map<bigint, ReturnType<typeof setTimeout>>();
   /** Per-chat active recording (incoming audio mixed by ntgcalls → ffmpeg). */
@@ -525,6 +535,8 @@ export class TgCallsClient {
       autoLeave: options.autoLeave !== false,
       joinedAt: Date.now(),
     });
+    // A presentation restarts the audio without playback filters.
+    this.playing.set(chatId, { startSec: 0, rate: presentationActive ? 1 : playbackRate(playback), startedAt: Date.now() });
     this.groupJoinOptions.set(chatId, { ...options });
     this.clearIdleTimer(chatId);
     this.wireNative();
@@ -811,6 +823,9 @@ export class TgCallsClient {
     this.videoState.delete(id);
     this.ended.delete(id);
     this.idleMuted.delete(id);
+    this.playing.delete(id);
+    this.skipped.delete(id);
+    this.pausedGroups.delete(id);
     this.playlists.delete(id);
     this.playbackControls.delete(id);
 
@@ -861,6 +876,12 @@ export class TgCallsClient {
     const id = await this.resolveChatId(chatId);
     const ok = await this.ntg.resume(this.nativeGroupId(id));
     this.pausedGroups.delete(id);
+    const skipped = this.skipped.get(id), active = this.calls.get(id);
+    if (skipped && active) {
+      this.skipped.delete(id);
+      active.source = skipped;
+      this.clearIdleTimer(id);
+    }
     await this.persistGroup(id);
     return ok;
   }
@@ -1018,14 +1039,31 @@ export class TgCallsClient {
   async setSource(chatId: ChatRef, source: AudioSource, playback?: PlaybackFilterOptions): Promise<void> {
     const id = await this.resolveChatId(chatId);
     // Probing a file takes time: run switches in call order so the last one wins.
-    const previous = this.sourceSwitches.get(id);
-    const current = (previous ?? Promise.resolve()).catch(() => {}).then(() => this.applySource(id, source, playback));
-    this.sourceSwitches.set(id, current);
-    try {
-      await current;
-    } finally {
-      if (this.sourceSwitches.get(id) === current) {this.sourceSwitches.delete(id);}
-    }
+    await this.inOrder(this.sourceSwitches, id, () => this.applySource(id, source, playback));
+  }
+
+  private inOrder<T>(operations: Map<bigint, Promise<unknown>>, id: bigint, work: () => Promise<T>): Promise<T> {
+    const current = (operations.get(id) ?? Promise.resolve()).catch(() => {}).then(work);
+    operations.set(id, current);
+    void current.finally(() => { if (operations.get(id) === current) {operations.delete(id);} }).catch(() => {});
+    return current;
+  }
+
+  /**
+   * Restart the current file/url track with the current volume, speed and filter,
+   * from `seconds` or where it is now. A paused track stays paused.
+   */
+  private restartSource(id: bigint, seconds?: number): Promise<void> {
+    return this.inOrder(this.sourceSwitches, id, async () => {
+      const source = this.calls.get(id)?.source;
+      if (source?.kind !== 'file' && source?.kind !== 'url') {return;}
+      const from = this.playing.get(id);
+      const streamed = seconds === undefined ? await this.time(id).catch(() => 0) : 0;
+      const startSec = seconds ?? (from?.startSec ?? 0) + streamed * (from?.rate ?? 1);
+      const paused = this.pausedGroups.has(id);
+      await this.applySource(id, source, startSec > 0 || seconds !== undefined ? { startSec } : undefined);
+      if (paused) {await this.pause(id);}
+    });
   }
 
   private async applySource(id: bigint, source: AudioSource, playback?: PlaybackFilterOptions): Promise<void> {
@@ -1067,6 +1105,10 @@ export class TgCallsClient {
     }
     this.ended.delete(id);
     await this.ntg.setStreamSources(this.nativeGroupId(id), StreamMode.CAPTURE, media);
+    this.playing.set(id, { startSec: effectivePlayback?.startSec ?? 0, rate: playbackRate(effectivePlayback), startedAt: Date.now() });
+    // A new source plays even while the call is paused.
+    this.pausedGroups.delete(id);
+    this.skipped.delete(id);
     const active = this.calls.get(id);
     if (active) {
       active.source = source;
@@ -1107,7 +1149,7 @@ export class TgCallsClient {
     if (active.source.kind !== 'file' && active.source.kind !== 'url') {
       throw new Error(`Cannot seek a ${active.source.kind} source — seek requires a file or url source`);
     }
-    await this.setSource(id, active.source, { startSec: seconds });
+    await this.restartSource(id, seconds);
   }
 
   /**
@@ -1120,11 +1162,7 @@ export class TgCallsClient {
     }
     const id = await this.resolveChatId(chat);
     this.ensurePlaybackControls(id).volume = percent;
-    const active = this.calls.get(id);
-    if (active && (active.source.kind === 'file' || active.source.kind === 'url')) {
-      const pos = await this.time(id).catch(() => 0);
-      await this.setSource(id, active.source, pos > 0 ? { startSec: pos } : undefined);
-    }
+    await this.restartSource(id);
   }
 
   /**
@@ -1137,11 +1175,7 @@ export class TgCallsClient {
     }
     const id = await this.resolveChatId(chat);
     this.ensurePlaybackControls(id).speed = rate;
-    const active = this.calls.get(id);
-    if (active && (active.source.kind === 'file' || active.source.kind === 'url')) {
-      const pos = await this.time(id).catch(() => 0);
-      await this.setSource(id, active.source, pos > 0 ? { startSec: pos } : undefined);
-    }
+    await this.restartSource(id);
   }
 
   /** Set playlist loop mode: `'off'` (default), `'one'` (repeat current), or `'all'` (rotate queue). */
@@ -1176,11 +1210,7 @@ export class TgCallsClient {
     resolveAudioFilterExpression(filter); // validates preset or custom expression
     const id = await this.resolveChatId(chat);
     this.ensurePlaybackControls(id).filter = filter;
-    const active = this.calls.get(id);
-    if (active && (active.source.kind === 'file' || active.source.kind === 'url')) {
-      const pos = await this.time(id).catch(() => 0);
-      await this.setSource(id, active.source, pos > 0 ? { startSec: pos } : undefined);
-    }
+    await this.restartSource(id);
   }
 
   /** Current audio filter preset for this chat (sync; resolved aliases only). */
@@ -1300,15 +1330,17 @@ export class TgCallsClient {
    */
   async play(chat: ChatRef, source: AudioSource, options: JoinOptions = {}): Promise<JoinResult> {
     const id = await this.resolveChatId(chat);
-    if (!this.calls.has(id)) {
-      const res = await this.join(id, source, { autoLeave: false, ...options });
+    return this.inOrder(this.playlistOperations, id, async () => {
+      if (!this.calls.has(id)) {
+        const res = await this.join(id, source, { autoLeave: false, ...options });
+        this.ensurePlaylist(id);
+        return res;
+      }
       this.ensurePlaylist(id);
-      return res;
-    }
-    this.ensurePlaylist(id);
-    await this.setSource(id, source);
-    const active = this.calls.get(id)!;
-    return { chatId: id, call: active.call, ssrc: active.ssrc };
+      await this.setSource(id, source);
+      const active = this.calls.get(id)!;
+      return { chatId: id, call: active.call, ssrc: active.ssrc };
+    });
   }
 
   /**
@@ -1317,19 +1349,25 @@ export class TgCallsClient {
    * appends to the queue. Alias: then().
    */
   async enqueue(chat: ChatRef, source: AudioSource): Promise<void> {
+    await this.addTrack(chat, source, 'push');
+  }
+
+  private async addTrack(chat: ChatRef, source: AudioSource, position: 'push' | 'unshift'): Promise<void> {
     const id = await this.resolveChatId(chat);
-    const pl = this.ensurePlaylist(id);
-    const active = this.calls.get(id);
-    if (!active) {
-      await this.join(id, source, { autoLeave: false });
-      return;
-    }
-    if (this.isIdleSource(active.source)) {
-      await this.setSource(id, source);
-      return;
-    }
-    pl.queue.push(source);
-    await this.persistGroup(id);
+    await this.inOrder(this.playlistOperations, id, async () => {
+      const pl = this.ensurePlaylist(id);
+      const active = this.calls.get(id);
+      if (!active) {
+        await this.join(id, source, { autoLeave: false });
+        return;
+      }
+      if (this.isIdleSource(active.source)) {
+        await this.setSource(id, source);
+        return;
+      }
+      pl.queue[position](source);
+      await this.persistGroup(id);
+    });
   }
 
   /** Alias of enqueue(): queue a track after the current one. */
@@ -1338,22 +1376,39 @@ export class TgCallsClient {
   }
 
   /**
-   * Skip to the next queued track (or the hold track). With nothing queued,
-   * pauses playback (the call stays open).
+   * Skip to the next queued track (or the hold track). With loop `'all'`, the
+   * skipped track moves to the end of the queue. With nothing queued, pauses
+   * playback (the call stays open): a new track starts at once, resume()
+   * continues the skipped one.
    */
   async skip(chat: ChatRef): Promise<void> {
     const id = await this.resolveChatId(chat);
-    if (!this.calls.has(id)) {
-      throw new Error(`No active call in chat ${id}`);
-    }
-    const pl = this.ensurePlaylist(id);
-    const next = pl.queue.shift() ?? pl.hold;
-    if (next) {
-      await this.setSource(id, next);
-    } else {
+    await this.inOrder(this.playlistOperations, id, async () => {
+      const active = this.calls.get(id);
+      if (!active) {
+        throw new Error(`No active call in chat ${id}`);
+      }
+      const pl = this.ensurePlaylist(id);
+      const current = this.isIdleSource(active.source) ? null : active.source;
+      const rotate = current !== null && this.playbackControls.get(id)?.loop === 'all';
+      const queued = pl.queue.shift();
+      const next = queued ?? (rotate ? current : pl.hold);
+      if (next) {
+        await this.setSource(id, next);
+        if (rotate && queued) {
+          pl.queue.push(current);
+          await this.persistGroup(id);
+        }
+        return;
+      }
       await this.ntg.pause(this.nativeGroupId(id));
+      if (current) {
+        this.skipped.set(id, current);
+        active.source = { kind: 'shell', command: '' };
+      }
       this.scheduleIdleTimer(id);
-    }
+      await this.persistGroup(id);
+    });
   }
 
   /**
@@ -1362,19 +1417,7 @@ export class TgCallsClient {
    * if the call is idle, starts playing immediately.
    */
   async playNext(chat: ChatRef, source: AudioSource): Promise<void> {
-    const id = await this.resolveChatId(chat);
-    const pl = this.ensurePlaylist(id);
-    const active = this.calls.get(id);
-    if (!active) {
-      await this.join(id, source, { autoLeave: false });
-      return;
-    }
-    if (this.isIdleSource(active.source)) {
-      await this.setSource(id, source);
-      return;
-    }
-    pl.queue.unshift(source);
-    await this.persistGroup(id);
+    await this.addTrack(chat, source, 'unshift');
   }
 
   /** Remove and return the queued track at zero-based `index` (or `null` if out of range). */
@@ -1498,27 +1541,41 @@ export class TgCallsClient {
    * Returns true if a new source was started (so the caller must not auto-leave).
    */
   private async advancePlaylist(id: bigint): Promise<boolean> {
-    const loop = this.playbackControls.get(id)?.loop ?? 'off';
-    const active = this.calls.get(id);
-    if (loop === 'one' && active && !this.isIdleSource(active.source)) {
-      await this.setSource(id, active.source);
-      return true;
-    }
-    if (loop === 'all' && active && !this.isIdleSource(active.source)) {
-      const pl = this.ensurePlaylist(id);
-      pl.queue.push(active.source);
-      const next = pl.queue.shift();
-      if (next) {
-        await this.setSource(id, next);
-        return true;
+    const ended = this.playing.get(id);
+    const upcoming = () => {
+      const source = this.calls.get(id)?.source;
+      const loop = this.playbackControls.get(id)?.loop ?? 'off';
+      return { pl: this.playlists.get(id), repeat: source && !this.isIdleSource(source) && loop !== 'off' ? { source, loop } : null };
+    };
+    const first = upcoming();
+    if (ended && (first.repeat || (first.pl?.hold && first.pl.queue.length === 0))) {
+      const wait = ended.startedAt + MIN_REPEAT_INTERVAL_MS - Date.now();
+      if (wait > 0) {
+        await sleep(wait);
+        if (!this.calls.has(id)) {return false;}
+        if (this.playing.get(id) !== ended) {return true;} // another source was started meanwhile
       }
     }
-    const pl = this.playlists.get(id);
-    if (!pl) {return false;}
-    const next = pl.queue.shift() ?? pl.hold;
-    if (!next) {return false;}
-    await this.setSource(id, next);
-    return true;
+
+    // A track that cannot start must not stop the ones behind it.
+    const start = async (source: AudioSource): Promise<boolean> => {
+      const before = this.playing.get(id);
+      try {
+        await this.setSource(id, source);
+        return true;
+      } catch (error) {
+        this.opts.logger?.error('[tgcalls-js] skipping a track that failed to start:', error);
+        return this.playing.get(id) !== before; // it plays; only a later step such as saving state failed
+      }
+    };
+    const { pl, repeat } = upcoming();
+    if (repeat?.loop === 'one' && await start(repeat.source)) {return true;}
+    const queue = repeat?.loop === 'all' ? this.ensurePlaylist(id).queue : pl?.queue;
+    if (repeat?.loop === 'all') {queue!.push(repeat.source);}
+    while (queue?.length && this.calls.has(id)) {
+      if (await start(queue.shift()!)) {return true;}
+    }
+    return Boolean(pl?.hold && this.calls.has(id) && await start(pl.hold));
   }
 
   // ------------------------------------------------------------- recording
@@ -2154,6 +2211,7 @@ export class TgCallsClient {
       screen: screenDesc,
     } as never);
     this.ended.delete(id);
+    this.playing.set(id, { startSec: 0, rate: 1, startedAt: Date.now() });
     // 3) MTProto presentation join; connect on the presentation channel
     const connParams = await this.joinPresentationCall(this.calls.get(id)?.call, params);
     await this.ntg.connect(this.nativeGroupId(id), connParams, true);
@@ -2409,6 +2467,8 @@ export class TgCallsClient {
     this.videoState.clear();
     this.ended.clear();
     this.idleMuted.clear();
+    this.playing.clear();
+    this.skipped.clear();
     this.playbackControls.clear();
     this.pacedAudioQueues.forEach((q) => q.interrupt());
     this.pacedAudioQueues.clear();
