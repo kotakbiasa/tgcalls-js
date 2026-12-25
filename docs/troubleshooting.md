@@ -26,7 +26,7 @@ binary correctly from a git URL.
 ## `default_launcher: No such file or directory (vfork_launcher)`
 
 This confusing error from the native core almost always means **ffmpeg is not on
-PATH**. ntgcalls spawns ffmpeg per source; without it you get a boost process-launch
+PATH**. ntgcalls spawns ffmpeg per source that needs it; without it you get a boost process-launch
 ENOENT instead of a clear "ffmpeg not found".
 
 ```bash
@@ -36,6 +36,12 @@ ffmpeg -version                 # verify it resolves
 ```
 
 The test suite now fails fast with a clear message if ffmpeg is missing.
+
+## 3 to 4 seconds of silence after changing volume, speed, filter or position
+
+This happens with `nativeFilePlayback: true`. `ntgcalls` 4.0.0-rc04 goes silent when a
+track moves from its own decoder to ffmpeg. Remove the option: with ffmpeg installed,
+tracks then play through ffmpeg from the start.
 
 ## Join fails / kicked after ~25 seconds
 

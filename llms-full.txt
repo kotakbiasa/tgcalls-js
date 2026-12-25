@@ -26,6 +26,8 @@ Built on [`ntgcalls`](https://www.npmjs.com/package/ntgcalls) (native C++ WebRTC
 
 ---
 
+> **You are reading the beta docs** (`ntgcalls@4.0.0-rc04`). For production, use the [stable branch](https://github.com/kotakbiasa/tgcalls-js/tree/main). Beta details are in this branch's [`docs/`](docs/) folder; the website links below may describe the stable version.
+
 ## Highlights
 
 | Capability | What's Included | Guide |
@@ -35,7 +37,7 @@ Built on [`ntgcalls`](https://www.npmjs.com/package/ntgcalls) (native C++ WebRTC
 | **1-on-1 P2P Calls** | Incoming & outgoing E2E voice/video calls, non-ringing preflight (`canRequestCall`), 4-emoji fingerprint, remote MP4/audio recording | [P2P Calls](https://tgcalls-js.gitbook.io/docs/features-and-guides/p2p-calls) |
 | **Recording** | Mixed group audio (`.wav`/`.mp3`/`.opus`) and segmented per-participant folder WAV/MP4 + `manifest.json` | [Recording](https://tgcalls-js.gitbook.io/docs/features-and-guides/recording) |
 | **RTMP & Livestreams** | H.264/AAC RTMP publisher (`joinRtmp` with queue, hold & reconnect) and broadcast viewer (`joinStreamMode`) | [RTMP & Streams](https://tgcalls-js.gitbook.io/docs/features-and-guides/rtmp-and-streams) |
-| **E2E Conferences** | Multi-party encrypted conferences (`createConference`, `joinConference`, invites, emoji check, capability-aware E2E messages on `ntgcalls` 4.x) | [E2E Conferences](https://tgcalls-js.gitbook.io/docs/features-and-guides/conferences) |
+| **E2E Conferences** | Multi-party encrypted conferences (`createConference`, `joinConference`, invites, matching emoji fingerprint, capability-aware E2E messages, participant removal with implicit rekey, and E2E participant introspection on `ntgcalls` 4.x) | [E2E Conferences](https://tgcalls-js.gitbook.io/docs/features-and-guides/conferences) |
 | **Voice AI & Gemini Live** | Built-in `connectGeminiLive()`, zero-`ffmpeg` `{ kind: 'external' }` PCM resampler (`16k/24k ↔ 48k`), VAD (`onVoiceActivity`), barge-in (`interruptAudio`), and `onVideoFrame` + `i420ToBmp` | [Voice AI Bridge](https://tgcalls-js.gitbook.io/docs/features-and-guides/external-frames) |
 | **Restart Persistence** | Opt-in atomic desired-state store (`statePath`) and explicit `resumeFromState()` recovery | [Persistence](https://tgcalls-js.gitbook.io/docs/features-and-guides/persistence) |
 
@@ -44,11 +46,30 @@ Built on [`ntgcalls`](https://www.npmjs.com/package/ntgcalls) (native C++ WebRTC
 ## Install
 
 ```bash
-# Pin a release tag (npm 12+ requires --allow-git for GitHub dependencies)
+# Pin the stable release tag (npm 12+ requires --allow-git for GitHub dependencies)
 npm install --allow-git=all github:kotakbiasa/tgcalls-js#v0.4.0
 ```
 
-**Requirements:** Node.js ≥ 18, a Telegram **user account** session (bots cannot join voice chats), and `ffmpeg` / `ffprobe` on `PATH` (optional if you only use `{ kind: 'external' }` frames; `yt-dlp` only for `joinYouTube()`).
+### Stable and beta
+
+| | Branch | `ntgcalls` | Use it for |
+|---|---|---|---|
+| **Stable** | [`main`](https://github.com/kotakbiasa/tgcalls-js/tree/main) | `3.0.7` | Production |
+| **Beta** | [`beta`](https://github.com/kotakbiasa/tgcalls-js/tree/beta) | `4.0.0-rc04` (release candidate) | Trying `ntgcalls` 4.x features |
+
+```bash
+# Newest stable code, including fixes made after v0.4.0
+npm install --allow-git=all github:kotakbiasa/tgcalls-js#main
+
+# Beta
+npm install --allow-git=all github:kotakbiasa/tgcalls-js#beta
+```
+
+A branch moves with every push. For a reproducible install, pin the tag or a commit (`#<commit-sha>`).
+
+Only in beta: recording to common formats and playing local files without ffmpeg, `onAudioFrame()` / `onVideoFrame()` in E2E conferences, encrypted conference messages, and removing conference participants.
+
+**Requirements:** Node.js ≥ 18, a Telegram **user account** session (bots cannot join voice chats), and `ffmpeg` / `ffprobe` on `PATH` (optional if you only play local audio files without seek, volume, speed or filters, or use `{ kind: 'external' }` frames; `yt-dlp` only for `joinYouTube()`).
 
 ---
 
@@ -118,8 +139,12 @@ Full guides, architecture notes, runnable examples, and API tables are hosted at
 ```bash
 npm install
 npm run typecheck
-npm test        # runs isolated offline test suite against real ntgcalls native core
+npm run typecheck:all
+npm test        # isolated test suite against the real ntgcalls native core
+npm run smoke   # verifies the built package exports
 ```
+
+The native dependency is pinned to `ntgcalls@4.0.0-rc04`; see [media support](docs/media-support.md) for decoder limits and [troubleshooting](docs/troubleshooting.md) for platform-specific issues.
 
 ## License
 
@@ -135,7 +160,7 @@ npm test        # runs isolated offline test suite against real ntgcalls native 
 | Need | Why |
 |---|---|
 | Node.js ≥ 18 | runtime (tested on 20 / 22) |
-| `ffmpeg` on PATH | file/URL container decode, mixed recording, muxing and RTMP encoding |
+| `ffmpeg` on PATH | URLs, video, seek/volume/speed/filters, `.mp3` and P2P recording, RTMP. Optional for [plain local audio and common recording formats](media-support.md#what-needs-ffmpeg) |
 | `ffprobe` on PATH | video metadata and folder recording validation |
 | `yt-dlp` on PATH | only for `joinYouTube()` / `resolveYouTube()` |
 | A **user** account session | Telegram does not allow bots to join voice chats |
@@ -153,6 +178,25 @@ brew install ffmpeg yt-dlp         # macOS
 ```bash
 npm install --allow-git=all github:kotakbiasa/tgcalls-js#v0.4.0
 ```
+
+### Stable and beta
+
+| | Branch | `ntgcalls` | Use it for |
+|---|---|---|---|
+| **Stable** | [`main`](https://github.com/kotakbiasa/tgcalls-js/tree/main) | `3.0.7` | Production |
+| **Beta** | [`beta`](https://github.com/kotakbiasa/tgcalls-js/tree/beta) | `4.0.0-rc04` (release candidate) | Trying `ntgcalls` 4.x features |
+
+```bash
+# Newest stable code, including fixes made after v0.4.0
+npm install --allow-git=all github:kotakbiasa/tgcalls-js#main
+
+# Beta
+npm install --allow-git=all github:kotakbiasa/tgcalls-js#beta
+```
+
+A branch moves with every push. For a reproducible install, pin the tag or a commit (`#<commit-sha>`).
+
+Only in beta: recording to common formats and playing local files without ffmpeg, `onAudioFrame()` / `onVideoFrame()` in E2E conferences, encrypted conference messages, and removing conference participants.
 
 npm 12+ blocks git dependencies by default (`EALLOWGIT`); `--allow-git=all`
 opts in for this install.
@@ -249,7 +293,8 @@ The same join-params string is sent in `JoinGroupCall`, and its ssrc is reused f
 { kind: 'shell'; command: string }              // command piping s16le 48kHz stereo PCM to stdout
 ```
 
-- **file / url** are decoded by ffmpeg to PCM (`-f s16le -ac 2 -ar 48000 pipe:1`).
+- **file / url** are decoded by ffmpeg to PCM (`-f s16le -ac 2 -ar 48000 pipe:1`). Without ffmpeg installed,
+  local audio files are decoded by `ntgcalls` itself; see [playing without ffmpeg](media-support.md#what-needs-ffmpeg).
 - **shell** gives you full control; the command must output raw PCM at 48 kHz stereo.
 - `joinYouTube()` resolves a page URL to a direct media URL via yt-dlp, then joins.
   With video it requests separate `bestvideo + bestaudio` streams (`audioUrl` carries the audio).
@@ -298,6 +343,8 @@ await tg.joinIdle(chatId, { autoLeave: false });
 - On UDP-blocked hosts, a regular RTC join gets ICE-timeout-kicked after ~25s. With
   `allowCreate: true`, `joinIdle()` creates a missing call in **RTMP-stream** mode and
   joins muted; an existing call is not converted.
+- The first track you start (`play()`, `enqueue()`, `setSource()`) unmutes the call. Pass
+  `muted: true` or call `mute()` to stay muted.
 
 ## Queue / swapping tracks
 
@@ -319,7 +366,8 @@ await tg.clearQueue(chatId);           // empty queue + hold
 ```
 
 The call stays open while tracks are queued; it only auto-leaves when the queue
-**and** hold are empty. `skip()` with nothing queued pauses playback (call stays).
+**and** hold are empty. `skip()` with nothing queued pauses playback (call stays);
+the next track you add starts at once, and `resume()` continues the skipped one.
 
 For manual control, `setSource()` swaps the audio without leaving and keeps the
 video channel intact:
@@ -347,10 +395,10 @@ const path = await tg.stopRecording(chatId);          // finalizes the file
 tg.isRecording(chatId);                               // false now
 ```
 
-ntgcalls mixes all remote speakers natively and pipes PCM to ffmpeg, which encodes
-to the path (container from the extension). Options: `{ sampleRate: 48000, channels: 1 }`.
+ntgcalls mixes all remote speakers natively. It writes `.ogg`, `.opus`, `.wav`, `.mp4` and `.m4a`
+itself; formats such as `.mp3` are encoded by ffmpeg. Options: `{ sampleRate: 48000, channels: 1, native: true }`.
 One recording per chat; starting again replaces it. Leaving the call stops it too.
-After `stopRecording`, give ffmpeg a moment to finalize before reading the file.
+See [Recording](features/recording.md) for the full format table.
 
 ## P2P calls (incoming)
 
@@ -372,8 +420,10 @@ The DH key exchange and WebRTC engine run in ntgcalls; tgcalls-js orchestrates t
 MTProto signaling (`phone.acceptCall`, signaling relay, teardown on hangup).
 Requires a GramJS/teleproto or mtcute client. `autoAccept` defaults to true; `onIncoming` can
 reject specific callers. `callUser()` places outgoing calls after `listenCalls()` is configured.
-The roadmap branch also exposes an experimental native conference core with explicit
-security limits; see [Roadmap APIs](roadmap-api.md).
+The package also exposes a native conference core (experimental): create/join E2E
+conferences, verify the 4-emoji fingerprint, send encrypted in-call messages, and remove
+participants with implicit chain rekey on `ntgcalls >= 4.0.0-rc02`. See
+[Roadmap APIs](roadmap-api.md) and [E2E Conferences](features/conferences.md).
 
 ## Events
 
@@ -422,9 +472,10 @@ namespace per client to avoid ambiguous TL auto-detection. mtcute needs no `Api`
 
 - `leave(chat)` stops the native call and sends `LeaveGroupCall` (best-effort both).
 - A failed `join()` cleans up the native call and leaves any zombie participant.
-- On native `CLOSED`/`FAILED`, the library leaves via MTProto **before** notifying
+- On native `CLOSED`/`FAILED`/`TIMEOUT`, the library leaves via MTProto **before** notifying
   listeners, so you can safely destroy the MTProto client from the callback.
-- `await tg.dispose()` before disposing the MTProto client; avoid `process.exit()`
+- `await tg.dispose()` before disposing the MTProto client. If one step fails, everything else is still
+  cleaned up and the error is thrown at the end; avoid `process.exit()`
   immediately after native use (WebRTC teardown can abort).
 
 ## Typed errors
@@ -468,6 +519,7 @@ new TgCallsClient(options: TgCallsOptions)
 | `statePath` | `string` | — | Opt-in desired group state file path (no auto-join on construction) |
 | `persistence` | `{ allowShell?: boolean; maxBytes?: number }` | `{ allowShell: false, maxBytes: 1048576 }` | State store options when `statePath` is set |
 | `restore` | `ResumeControllerOptions` | — | Options for `resumeFromState()` (e.g. `allowShell`, `resolveSource`) |
+| `nativeFilePlayback` | `boolean` | only without ffmpeg | Decode local audio files inside `ntgcalls` 4.x when no video, seek, volume, speed or filter is requested. By default only when ffmpeg is not installed. `true` prefers it over ffmpeg, but switching between the two (such as the first `setVolume()`) is silent for 3 to 4 s; `false` always uses ffmpeg |
 | `ffmpegPath` | `string` | `"ffmpeg"` | ffmpeg binary |
 | `ffprobePath` | `string` | `"ffprobe"` | ffprobe binary |
 | `ytDlpPath` | `string` | `"yt-dlp"` | yt-dlp binary |
@@ -523,8 +575,8 @@ getLoop(chat: ChatRef): LoopMode                                  // sync
 getPlaybackControls(chat: ChatRef): PlaybackControls              // sync: { volume, speed, loop, filter }
 pause(chat: ChatRef): Promise<boolean>
 resume(chat: ChatRef): Promise<boolean>
-mute(chat: ChatRef): Promise<boolean>
-unmute(chat: ChatRef): Promise<boolean>
+mute(chat: ChatRef | ConferenceHandle): Promise<boolean>          // also shown in Telegram
+unmute(chat: ChatRef | ConferenceHandle): Promise<boolean>
 time(chat: ChatRef): Promise<number>                              // seconds streamed
 ```
 
@@ -579,7 +631,9 @@ getQueue(chat: ChatRef): AudioSource[]                       // sync; copy
 - `enqueue` / `then` — queue a track after the current one. Joins if no call is
   active; starts immediately if the call is idle; otherwise appends to the queue.
 - `skip` — jump to the next queued track (or the hold track). With nothing queued,
-  pauses playback (the call stays open).
+  pauses playback (the call stays open); a new track then starts at once, and
+  `resume()` continues the skipped one. With loop `'all'`, the skipped track moves
+  to the end of the queue.
 - `playOnHold` — set a track looped while the queue is empty (hold music); `null` clears it.
 - `clearQueue` — empty the queue and clear the hold track (current track keeps playing).
 - `getCurrent` / `getQueue` — inspect the playing track and queued tracks (sync;
@@ -600,9 +654,12 @@ isRecording(chat: ChatRef): boolean                    // sync
 ```
 
 Records **incoming** call audio (what other participants say). ntgcalls mixes all
-remote speakers natively and pipes s16le PCM to ffmpeg, which encodes to `path` —
-the container is inferred from the extension (`.wav`, `.mp3`, `.opus`, …).
-`RecordOptions`: `sampleRate` (default 48000), `channels` (default 1 mono).
+remote speakers and the container is inferred from the extension (`.wav`, `.mp3`, `.opus`, …).
+At 48 kHz, `.ogg`, `.opus`, `.wav`, `.mp4` and `.m4a` are encoded by ntgcalls itself.
+`.mkv`, `.mka`, `.webm` and `.flac` are too when ffmpeg is missing, but without a duration
+in the file. Everything else, such as `.mp3`, is piped to ffmpeg as s16le PCM.
+`RecordOptions`: `sampleRate` (default 48000), `channels` (default 1 mono), `native`
+(default true; `false` always uses ffmpeg).
 
 Requires an active call. One recording per chat; calling `startRecording` again
 replaces it. For a string target, `stopRecording` closes the native mixed-audio writer; this legacy path does not attest encoder success. Folder recording uses owned writers and validation before reporting `saved`. Leaving the call also stops recording; see [folder recording](roadmap-api.md#participant-folder-recording).
@@ -659,7 +716,7 @@ calls `exchangeKeys(gB, 0)` (the native core computes the fingerprint) and then
 `phone.confirmCall(gA, keyFingerprint)`. `phone.requestCall` returns
 `USER_PRIVACY_RESTRICTED` when the callee only accepts calls from contacts.
 
-An experimental native conference core is available on this branch. Full security conformance, removal/rekey and encrypted in-call messages remain blocked on native 3.0.7; see [Roadmap APIs](roadmap-api.md#experimental-conference-core).
+An experimental native conference core is available on this branch. `ntgcalls >= 4.0.0-rc02` enables encrypted in-call messages, native E2E participant introspection and participant removal with implicit chain rekey; explicit rekey and full security conformance remain pending. See [Roadmap APIs](roadmap-api.md#conference-core-experimental).
 
 #### Lifecycle
 
@@ -800,6 +857,7 @@ interface TgCallsEvents {
   broadcastError: (chatId: bigint, error: Error) => void | Promise<void>;
   conferenceMessage: (event: ConferenceMessageEvent) => void | Promise<void>;
   conferenceError: (error: unknown) => void | Promise<void>;
+  conferenceParticipants: (event: ConferenceParticipantsEvent) => void | Promise<void>;
   persistenceError: (error: PersistenceError) => void | Promise<void>;
   remoteSourceChange: (chatId: bigint, source: RemoteSourceInfo) => void | Promise<void>;
 }
@@ -820,7 +878,7 @@ All extend `TgCallsError` (which extends `Error`); `error.name` is the class nam
 | `UnrecognizedClientError` | — | the `client` is neither GramJS-family, mtcute, nor an adapter |
 | `RtmpPublisherError` | — | invalid RTMP URL/key, unsupported source, or ffmpeg publisher error |
 | `ConferenceProtocolError` | — | invalid conference subchain block, offset, or missing adapter capability |
-| `UnsupportedNativeCapabilityError` | `capability: string` | native `ntgcalls` binary lacks the requested conference capability (e.g. `encryptMessage` on `3.0.7`) |
+| `UnsupportedNativeCapabilityError` | `capability: string` | native `ntgcalls` binary lacks the requested conference capability (e.g. `createRemoveBlock` on `3.0.7`, or explicit `rekey`) |
 | `PersistenceError` | `code: PersistenceErrorCode` | state file validation, version mismatch, size limit, lock, or I/O failure |
 
 ## Adapters
@@ -936,7 +994,7 @@ The publisher uses ffmpeg H.264/AAC in FLV. State is `ready`, `starting`, `publi
 
 `joinStreamMode(chat,{requireStream:true})` joins muted with the original native payload, downloads segments from the exact media DC and supplies replies to the native decoder. If the server selects RTC it rolls back and rejects. Set `requireStream:false` to explicitly allow RTC. There is no invented MTProto flag that forces STREAM mode. `broadcastError` reports failed downloads/recovery. Native broadcast download callbacks are separate from RTMP uploading.
 
-## Experimental conference core
+## Conference core (experimental)
 
 ```ts
 const handle = await tg.createConference({ source: { kind: 'file', path: './tone.mp3' } });
@@ -950,9 +1008,9 @@ await tg.leaveConference(handle);
 
 `ConferenceRef` is `{slug}`, `{inviteMessageId}` or `{id,accessHash}`. `ConferenceHandle` is distinct from a group `ChatRef`; its native ID follows a fresh generation on recovery. Options include source, video, muted, videoStopped and cancellation signal. Capture is installed after native conference initialization. Private native keys and signed blocks are never synthesized by the wrapper.
 
-`activeConferences()` lists active handles. `conferenceError` reports asynchronous chain/poll failures. `getEmojiFingerprint(handle)` returns a native display value or null while pending; it is not an attestation of chain health or current cryptographic conformance.
+`activeConferences()` lists active handles. `conferenceError` reports asynchronous chain/poll failures, and a `ConferenceE2eFailureError` (with `handle` and `callId`) when native end-to-end encryption fails; the session stays open so the application can decide to leave. `conferenceParticipants` reports `{ handle, callId, userIds }` when the native E2E member list changes. The core lifecycle (create, join, invites, chain sync, emoji fingerprint) is live-verified with two accounts on `ntgcalls@4.0.0-rc02`; full security conformance and explicit rekey remain open. `getEmojiFingerprint(handle)` returns a native display value or null while pending; it is not an attestation of chain health or current cryptographic conformance.
 
-On `ntgcalls@3.0.7`, `removeConferenceParticipants`, `rekeyConference`, and `sendConferenceMessage` reject `UnsupportedNativeCapabilityError`. When running on `ntgcalls >= 4.0.0-alpha03` (which exposes `encryptMessage`/`decryptMessage`), `sendConferenceMessage(handle, text | { text, entities? } | Uint8Array)` and incoming `conferenceMessage` events activate automatically (`getConferenceCapabilities().applicationEncryption === true`). The wrapper never falls back to plaintext or custom JavaScript crypto.
+On `ntgcalls@3.0.7`, `removeConferenceParticipants`, `getE2eParticipants`, `rekeyConference`, and `sendConferenceMessage` reject `UnsupportedNativeCapabilityError`. When running on `ntgcalls >= 4.0.0-alpha03` (which exposes `encryptMessage`/`decryptMessage`), `sendConferenceMessage(handle, text | { text, entities? } | Uint8Array)` and incoming `conferenceMessage` events activate automatically (`getConferenceCapabilities().applicationEncryption === true`). On `ntgcalls >= 4.0.0-rc02`, `removeConferenceParticipants(handle, users, { kick?, onlyLeft? })` uses native `createRemoveBlock` + `phone.deleteConferenceCallParticipants` and returns `{ userIds, blockBytes, onlyLeft, kick }`, and `getE2eParticipants(handle)` returns the remaining E2E user IDs (`capabilities.removeParticipants === true`, `capabilities.e2eParticipants === true`). Removal broadcasts a new chain block that rekeys remaining members; explicit `rekeyConference` remains unsupported. The wrapper never falls back to plaintext or custom JavaScript crypto.
 
 ## Explicit restart recovery
 
@@ -1042,9 +1100,9 @@ Outgoing calls already shared the listener recording setup through `startTranspo
 
 ## Native and media limits
 
-The pinned dependency is `ntgcalls@3.0.7`. Native FILE consumes raw PCM/I420; FFMPEG throws an unimplemented-encoder error. File/URL container playback requires ffmpeg. Caller-owned shell PCM does not require ffmpeg if it uses another producer. See [media support](media-support.md) for the source pins and measured decoder outputs.
+The pinned dependency is `ntgcalls@4.0.0-rc04`. Native FILE consumes raw PCM/I420, or decodes and records common audio containers with a container `Format` (SHELL descriptions explicitly set `Format.PCM` / `Format.I420`; `MediaSource.FFMPEG` was removed in favor of `MediaSource.SHELL`). URL and video playback require ffmpeg; local audio files do not. Caller-owned shell PCM does not require ffmpeg if it uses another producer. See [media support](media-support.md) for the source pins and measured decoder outputs.
 
-Conference removal/rekey, encrypted application messages and observable cryptographic chain health are not exposed by native 3.0.7. These operations reject explicitly; there is no plaintext or custom JavaScript crypto replacement. A resolved `applyBlocks` promise and an emoji callback do not attest cryptographic conformance. The conference API is experimental until the native security and live gates are met.
+Encrypted application messages, E2E participant introspection and participant removal with implicit chain rekey are available on `ntgcalls@4.0.0-rc02` (`createRemoveBlock`, `getE2eParticipants`, `encryptMessage`/`decryptMessage`). Explicit `rekeyConference` and observable cryptographic chain health remain unexposed; those operations reject explicitly, and there is no plaintext or custom JavaScript crypto replacement. A resolved `applyBlocks` promise and an emoji callback do not attest cryptographic conformance. The conference API is experimental until the native security and live gates are met.
 
 State persistence stores group intent only. It does not serialize native sockets, SSRCs, P2P sessions, conference keys or RTMP keys. Restore starts the current source again and opens a fresh recording segment; it does not resume a native transport or provide gapless seeking.
 
@@ -1063,6 +1121,26 @@ For roadmap [#24](https://github.com/kotakbiasa/tgcalls-js/issues/24), the suppo
 
 There is no verified ffmpeg-free MP4, WebM or MKV decoder exposed by ntgcalls 3.0.7. This document makes no zero-transcode or compressed-packet passthrough claim. The wrapper decodes media to raw PCM/I420; native WebRTC subsequently handles its transport and encoding.
 
+> **Current runtime note:** the repository now pins `ntgcalls@4.0.0-rc04`. The evidence below was recorded on `3.0.7`; `4.0.0-rc02` removes `MediaSource.FFMPEG` (ffmpeg runs through `MediaSource.SHELL`) and requires explicit `Format.PCM` / `Format.I420` on raw FILE/SHELL descriptions — the wrapper sets these on its generated descriptions. The container-decode probe (MP4/WebM/MKV via ffmpeg) still passes on `4.0.0-rc04`.
+
+> **Update, 2026-12-25 (`ntgcalls@4.0.0-rc04`):** the native limits described below apply to 3.0.7. In a live two-account conference, rc04 decoded MP3 and MP4/AAC audio through `MediaSource.FILE` with `Format.AUTO`, and recorded playable OGG, MKV, WebM, MP4, WAV and FLAC audio, all without ffmpeg. `kind: 'file'` audio uses this decoder when ffmpeg is not installed or `nativeFilePlayback` is `true`, unless video, seek, volume, speed or a filter is requested, the audio has more than two channels, or `NTgCalls.getMediaInfo` does not support the file; those cases still require ffmpeg. `startRecording()` also uses the native encoder for the formats listed in [Recording](api.md#recording); per-participant folder and P2P recordings do not. A native `FILE` sink that directly replaces an `EXTERNAL` or `SHELL` sink records silence without an error, so the wrapper clears PLAYBACK first.
+
+## What needs ffmpeg
+
+| Feature | Without ffmpeg |
+| --- | --- |
+| Play a local audio file | Yes, if `ntgcalls` can decode it |
+| Record a group call to `.ogg`, `.opus`, `.wav`, `.mp4`, `.m4a` | Yes |
+| Record a group call to `.mkv`, `.mka`, `.webm`, `.flac` | Yes, but the file has no duration |
+| `{ kind: 'external' }` and `{ kind: 'device' }` sources | Yes |
+| Seek, volume, speed and audio filters | No |
+| URLs and YouTube | No |
+| Video from a file or URL | No, and `ffprobe` is needed |
+| Record to `.mp3`, P2P recording, per-participant video recording | No |
+| RTMP publishing | No |
+
+With ffmpeg installed, local files play through ffmpeg by default. `ntgcalls` 4.0.0-rc04 goes silent for 3 to 4 seconds when a track moves between its decoder and ffmpeg, which would happen at the first `setVolume()`. Set `nativeFilePlayback: true` to prefer the native decoder anyway.
+
 ## What the source types mean
 
 | API/source | Actual behavior | Requirement/limit |
@@ -1071,7 +1149,7 @@ There is no verified ffmpeg-free MP4, WebM or MKV decoder exposed by ntgcalls 3.
 | Wrapper `{ kind: 'url', url }` | ffmpeg opens the URL and produces raw frames; separate `audioUrl` is used for audio when present | Same decoder requirement plus network access |
 | Wrapper `{ kind: 'shell', command }` | Caller-owned command produces raw audio | Caller must output 48 kHz stereo signed 16-bit little-endian PCM; this command need not use ffmpeg |
 | Native `MediaSource.FILE` | Opens a binary file and reads raw frame-sized chunks | Headerless PCM for audio or planar I420 video matching the description; **no container demux or codec decode** |
-| Native `MediaSource.FFMPEG` | Throws `FFmpeg encoder is not yet supported` | Unimplemented for input and audio output in the pinned source/runtime |
+| Native `MediaSource.FFMPEG` | Throws `FFmpeg encoder is not yet supported` on 3.0.7; enum removed in 4.0.0-rc02 (use `MediaSource.SHELL` + `Format`) | Unimplemented for input and audio output in 3.0.7 |
 | Native `MediaSource.EXTERNAL` | Application supplies raw frames | Requires a real application decoder for compressed inputs; compressed packets are not raw frames |
 
 `MediaSource.FILE` is the native enum, not the wrapper's `kind: 'file'`. Passing an MP4 path to native FILE and observing a resolved `setStreamSources()` promise proves only that the configuration/file was accepted. It does not show that frames were read, decoded, delivered or heard. In the probe below even a JSON file was accepted by FILE as an audio source.
@@ -1088,7 +1166,7 @@ await tg.join(group, { kind: 'file', path: './clip.mp4' }, {
 
 ## Pinned source evidence
 
-Wrapper baseline: [`bdb4582dc433a37f54681e9ce93581eac7c389d8`](https://github.com/kotakbiasa/tgcalls-js/tree/bdb4582dc433a37f54681e9ce93581eac7c389d8). Native dependency: **ntgcalls 3.0.7**; inspected upstream revision: [`6cbf3c5404e00f72dcefb85c6b8fb856f7078557`](https://github.com/pytgcalls/ntgcalls/tree/6cbf3c5404e00f72dcefb85c6b8fb856f7078557). These are source/version pins; the installed prebuilt is identified separately by its hash below, not claimed to be a locally reproduced source build.
+Wrapper baseline: [`bdb4582dc433a37f54681e9ce93581eac7c389d8`](https://github.com/kotakbiasa/tgcalls-js/tree/bdb4582dc433a37f54681e9ce93581eac7c389d8). Native dependency for the measurements below: **ntgcalls 3.0.7** (historical evidence; the repository now pins `4.0.0-rc04`); inspected upstream revision: [`6cbf3c5404e00f72dcefb85c6b8fb856f7078557`](https://github.com/pytgcalls/ntgcalls/tree/6cbf3c5404e00f72dcefb85c6b8fb856f7078557). These are source/version pins; the installed prebuilt is identified separately by its hash below, not claimed to be a locally reproduced source build.
 
 - [`src/media.ts` audio L10–31](https://github.com/kotakbiasa/tgcalls-js/blob/bdb4582dc433a37f54681e9ce93581eac7c389d8/src/media.ts#L10-L31) and [video L160–183](https://github.com/kotakbiasa/tgcalls-js/blob/bdb4582dc433a37f54681e9ce93581eac7c389d8/src/media.ts#L160-L183): file/URL inputs invoke ffmpeg and return `MediaSource.SHELL`. Audio is `-f s16le -ac 2 -ar 48000`; video is `-f rawvideo -pix_fmt yuv420p` with scaling and an explicit frame rate.
 - [`MediaSourceFactory::from_input` L19–54](https://github.com/pytgcalls/ntgcalls/blob/6cbf3c5404e00f72dcefb85c6b8fb856f7078557/ntgcalls/src/media/media_source_factory.cpp#L19-L54): FILE constructs `io::FileReader`; FFMPEG throws at L43–45. [`from_audio_output` L57–78](https://github.com/pytgcalls/ntgcalls/blob/6cbf3c5404e00f72dcefb85c6b8fb856f7078557/ntgcalls/src/media/media_source_factory.cpp#L57-L78) throws the same exception for FFMPEG audio output at L72–74.
@@ -1194,10 +1272,10 @@ To repeat: use the pinned dependencies, install an ffmpeg build with the listed 
 
 Some npm versions (seen with **npm 12 installing from a git URL**) skip `ntgcalls`'
 platform-specific optional dependency. Install it yourself, matching the `ntgcalls`
-version in `package.json` (currently `3.0.7`):
+version in `package.json` (currently `4.0.0-rc04`):
 
 ```bash
-npm install @ntgcalls/linux-x64@3.0.7 --no-save
+npm install @ntgcalls/linux-x64@4.0.0-rc04 --no-save
 ```
 
 Use the matching package on other platforms:
@@ -1216,7 +1294,7 @@ binary correctly from a git URL.
 ## `default_launcher: No such file or directory (vfork_launcher)`
 
 This confusing error from the native core almost always means **ffmpeg is not on
-PATH**. ntgcalls spawns ffmpeg per source; without it you get a boost process-launch
+PATH**. ntgcalls spawns ffmpeg per source that needs it; without it you get a boost process-launch
 ENOENT instead of a clear "ffmpeg not found".
 
 ```bash
@@ -1226,6 +1304,12 @@ ffmpeg -version                 # verify it resolves
 ```
 
 The test suite now fails fast with a clear message if ffmpeg is missing.
+
+## 3 to 4 seconds of silence after changing volume, speed, filter or position
+
+This happens with `nativeFilePlayback: true`. `ntgcalls` 4.0.0-rc04 goes silent when a
+track moves from its own decoder to ffmpeg. Remove the option: with ffmpeg installed,
+tracks then play through ffmpeg from the start.
 
 ## Join fails / kicked after ~25 seconds
 
@@ -1279,7 +1363,7 @@ YouTube blocks **datacenter IPs** (cloud VMs) across all player clients. Fixes:
 
 ## `SIGABRT` while listing hardware devices on Linux
 
-With `ntgcalls` 3.0.7, `TgCallsClient.getMediaDevices()` can abort the Node process
+Observed with `ntgcalls` 3.0.7, `TgCallsClient.getMediaDevices()` can abort the Node process
 when it cannot connect to PulseAudio. The native exception is
 `MediaDeviceError: Cannot connect to pulseaudio, error=-1`; it reaches
 `std::terminate()` instead of becoming a JavaScript exception, so `try/catch`
@@ -1399,7 +1483,7 @@ account level — prefer `scripts/ci.sh` for verification.
 
 `npm install` from a git URL on some npm versions (e.g. npm 12) skips the optional
 `@ntgcalls/linux-x64` package → `Error: ntgcalls: no prebuilt binary for linux-x64`.
-Fix: `npm install @ntgcalls/linux-x64@3.0.7 --no-save` (match the `ntgcalls` version).
+Fix: `npm install @ntgcalls/linux-x64@4.0.0-rc04 --no-save` (match the `ntgcalls` version).
 
 ## Domain pitfalls (do not regress these)
 
@@ -1414,7 +1498,7 @@ Fix: `npm install @ntgcalls/linux-x64@3.0.7 --no-save` (match the `ntgcalls` ver
 - mtcute TL `Long` (low/high) objects must be preserved by reference — do not convert to
   bigint. GramJS/teleproto use plain bigint.
 - `ConnectionState` is numeric (CONNECTING=1, CONNECTED=2, FAILED=4, TIMEOUT=8, CLOSED=16).
-- On native CLOSED/FAILED, leave via MTProto BEFORE notifying listeners.
+- On native CLOSED/FAILED/TIMEOUT, leave via MTProto BEFORE notifying listeners.
 
 ## Conventions
 
@@ -1438,6 +1522,30 @@ Version in `package.json` + a `CHANGELOG.md` entry. Tag `vX.Y.Z` and
 <!-- ===== CHANGELOG.md ===== -->
 
 # Changelog
+
+## Unreleased
+
+- **`dispose()` always finishes:** a failing step, such as a conference that cannot be left, no longer keeps group calls connected and update handlers installed. The error is thrown after everything else is cleaned up.
+- **Gemini Live reports a closed session:** when the server closes the WebSocket, `onError` is called, `isReady` becomes `false` and the call's frame listeners are removed.
+- **Frame subscriptions in group calls no longer replace each other:** `onAudioFrame()`, `onVideoFrame()` and `enableSpeakerOutput()` share one playback description, which returns after a recording stops. `onAudioFrame()` and `onVideoFrame()` keep working after a stream viewer rejoins.
+- **`enableSpeakerOutput()` is rejected during a group call recording** instead of silently ending it.
+- **`speechEnd` when frames stop:** `onVoiceActivity()` ends the speech 300 ms (or `silenceFrames` × 10 ms, if longer) after the last frame of a speaker who mutes or leaves.
+- **Playback position survives repeated changes:** `setVolume()`, `setSpeed()` and `setAudioFilter()` continue from the real position in the track. They used the time since the last source change, so a second change or one after `seek()` jumped back. A paused track now stays paused.
+- **Queue fixes:** after `skip()` with nothing queued, the next track starts at once and `resume()` continues the skipped one; `skip()` keeps the track in a loop `'all'` rotation; a queued track that fails to start is logged and skipped instead of stopping the queue; concurrent `play()`/`enqueue()`/`playNext()`/`skip()` calls run in order, so none is lost while joining.
+- **No tight repeat loop:** a looped or hold track that ends within a second restarts at most once per second.
+- **Fix audio leaking from a muted join:** `muted: true` now silences the call. `ntgcalls` ignored a mute made before the connection, so conferences kept sending audio; group calls used the same order.
+- **Mute status reaches Telegram:** `mute()` and `unmute()` also update our participant with `phone.editGroupCallParticipant`, and both accept a `ConferenceHandle`. If Telegram refuses, the local change stays and the refusal is logged.
+- **First track after `joinIdle()` is audible:** the automatic mute of `joinIdle()` ends when a source starts. An explicit `muted: true` or `mute()` is kept.
+- **Record group calls without ffmpeg:** `startRecording()` writes `.ogg`, `.opus`, `.wav`, `.mp4` and `.m4a` with the `ntgcalls` 4.x encoder at 48 kHz. `.mkv`, `.mka`, `.webm` and `.flac` use it only when ffmpeg is missing, because those files are then written without a duration. Other formats and sample rates still use ffmpeg; `native: false` always does. `.ogg` recordings now contain Opus instead of Vorbis.
+- **Play local files without ffmpeg:** `{ kind: 'file' }` audio is decoded by `ntgcalls` 4.x when ffmpeg is not installed, it can read the file and no video, seek, volume, speed or filter is requested. ffmpeg stays the default where it is installed, because `ntgcalls` 4.0.0-rc04 goes silent for 3 to 4 seconds when a track moves between the two decoders. Set `nativeFilePlayback: true` to prefer native decoding, or `false` to always use ffmpeg.
+- **Source switches keep their order:** overlapping `setSource()` calls in one chat now run one after another.
+- **Clean up on `ConnectionState.TIMEOUT`:** group calls, conferences and P2P calls now treat a native timeout like `FAILED`; previously the call stayed registered and `LeaveGroupCall` was never sent.
+- **Report conference E2E failures:** `conferenceError` now receives a `ConferenceE2eFailureError` when native encryption fails, and the new `conferenceParticipants` event reports native E2E membership changes.
+- **Fix `onAudioFrame` / `onVideoFrame` in conferences:** subscribing now configures the native playback sinks (previously no frames arrived), audio and video subscriptions no longer replace each other, and both survive conference membership recovery. This also enables `onVoiceActivity` and Gemini Live input in conferences.
+- **Fix external audio and video on `ntgcalls` 4.x:** every `MediaSource.EXTERNAL` description now sets `Format.PCM` (audio) or `Format.I420` (video). Without it `ntgcalls` 4.x exchanged encoded frames: audio was distorted and video frames did not arrive. This affected `{ kind: 'external' }` sources, `onAudioFrame`, Gemini Live, folder recording, P2P playback and the broadcast viewer.
+- **Conference participant removal + implicit rekey (`ntgcalls >= 4.0.0-rc02`, #21):** `removeConferenceParticipants(handle, users, { kick?, onlyLeft? })` uses native `createRemoveBlock` and `phone.deleteConferenceCallParticipants` on both GramJS/teleproto and mtcute adapters, returning `{ userIds, blockBytes, onlyLeft, kick }`; `getE2eParticipants(handle)` and `getConferenceCapabilities().e2eParticipants` expose native E2E membership. Explicit `rekeyConference` remains upstream-pending; removal rotates the E2E epoch/key through the signed chain block.
+- **Conference join fixes for `ntgcalls >= 4.0.0-rc02`:** non-members join via their original slug/invite reference (`phone.getGroupCallChainBlocks` / `phone.joinGroupCall` reject a resolved `inputGroupCall` before membership), and the join echo is applied through the short-poll bootstrap path so the fresh native session adopts the server chain snapshot instead of applying the creator's genesis block first (which permanently fails a new member's E2E session). Live verified end-to-end: create → slug join → matching emoji fingerprints → encrypted A→B message decrypted → `removeConferenceParticipants(kick)` → remaining member rekeys to a new fingerprint and the removed member's encryption fails.
+- **Upgrade `ntgcalls` to `4.0.0-rc04`:** adapted N-API `Uint8Array` bytes (`signalingData`, `initExchange`/`acceptCall`, `signalingData`/`sendExternalFrame`), added `Codec`/`keyframe` to external `FrameData`, and set explicit `Format.PCM`/`Format.I420` on SHELL audio/video descriptions (rc02 removed `MediaSource.FFMPEG`).
 
 ## 0.4.0 (2026-11-24)
 

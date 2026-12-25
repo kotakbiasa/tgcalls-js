@@ -19,6 +19,8 @@ Built on [`ntgcalls`](https://www.npmjs.com/package/ntgcalls) (native C++ WebRTC
 
 ---
 
+> **You are reading the beta docs** (`ntgcalls@4.0.0-rc04`). For production, use the [stable branch](https://github.com/kotakbiasa/tgcalls-js/tree/main). Beta details are in this branch's [`docs/`](docs/) folder; the website links below may describe the stable version.
+
 ## Highlights
 
 | Capability | What's Included | Guide |
@@ -37,9 +39,28 @@ Built on [`ntgcalls`](https://www.npmjs.com/package/ntgcalls) (native C++ WebRTC
 ## Install
 
 ```bash
-# Pin a release tag (npm 12+ requires --allow-git for GitHub dependencies)
+# Pin the stable release tag (npm 12+ requires --allow-git for GitHub dependencies)
 npm install --allow-git=all github:kotakbiasa/tgcalls-js#v0.4.0
 ```
+
+### Stable and beta
+
+| | Branch | `ntgcalls` | Use it for |
+|---|---|---|---|
+| **Stable** | [`main`](https://github.com/kotakbiasa/tgcalls-js/tree/main) | `3.0.7` | Production |
+| **Beta** | [`beta`](https://github.com/kotakbiasa/tgcalls-js/tree/beta) | `4.0.0-rc04` (release candidate) | Trying `ntgcalls` 4.x features |
+
+```bash
+# Newest stable code, including fixes made after v0.4.0
+npm install --allow-git=all github:kotakbiasa/tgcalls-js#main
+
+# Beta
+npm install --allow-git=all github:kotakbiasa/tgcalls-js#beta
+```
+
+A branch moves with every push. For a reproducible install, pin the tag or a commit (`#<commit-sha>`).
+
+Only in beta: recording to common formats and playing local files without ffmpeg, `onAudioFrame()` / `onVideoFrame()` in E2E conferences, encrypted conference messages, and removing conference participants.
 
 **Requirements:** Node.js ≥ 18, a Telegram **user account** session (bots cannot join voice chats), and `ffmpeg` / `ffprobe` on `PATH` (optional if you only play local audio files without seek, volume, speed or filters, or use `{ kind: 'external' }` frames; `yt-dlp` only for `joinYouTube()`).
 

@@ -23,6 +23,10 @@ const tg = new TgCallsClient({
 
 > **Catatan:** Jika kamu hanya memakai `{ kind: 'external' }` (misalnya untuk Voice AI / `connectGeminiLive`), `ffmpeg` **tidak diperlukan sama sekali**.
 
+## 2b. Hening 3–4 Detik Setelah Mengubah Volume, Kecepatan, Filter, atau Posisi
+
+Ini terjadi jika `nativeFilePlayback: true`. `ntgcalls` 4.0.0-rc04 hening saat lagu berpindah dari decoder-nya sendiri ke `ffmpeg`. Hapus opsi itu: jika `ffmpeg` terpasang, lagu akan diputar lewat `ffmpeg` sejak awal.
+
 ## 3. Panggilan P2P di `@mtcute/node` Tidak Menerima Update
 
 Di `mtcute`, `await client.connect()` hanya membuka koneksi socket tanpa menyalakan dispatcher update. Selalu gunakan **`await client.start()`** agar `updatePhoneCall` dan `UpdateGroupCallConnection` diterima oleh `tgcalls-js`.

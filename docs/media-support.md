@@ -8,6 +8,22 @@ There is no verified ffmpeg-free MP4, WebM or MKV decoder exposed by ntgcalls 3.
 
 > **Update, 2026-12-25 (`ntgcalls@4.0.0-rc04`):** the native limits described below apply to 3.0.7. In a live two-account conference, rc04 decoded MP3 and MP4/AAC audio through `MediaSource.FILE` with `Format.AUTO`, and recorded playable OGG, MKV, WebM, MP4, WAV and FLAC audio, all without ffmpeg. `kind: 'file'` audio uses this decoder when ffmpeg is not installed or `nativeFilePlayback` is `true`, unless video, seek, volume, speed or a filter is requested, the audio has more than two channels, or `NTgCalls.getMediaInfo` does not support the file; those cases still require ffmpeg. `startRecording()` also uses the native encoder for the formats listed in [Recording](api.md#recording); per-participant folder and P2P recordings do not. A native `FILE` sink that directly replaces an `EXTERNAL` or `SHELL` sink records silence without an error, so the wrapper clears PLAYBACK first.
 
+## What needs ffmpeg
+
+| Feature | Without ffmpeg |
+| --- | --- |
+| Play a local audio file | Yes, if `ntgcalls` can decode it |
+| Record a group call to `.ogg`, `.opus`, `.wav`, `.mp4`, `.m4a` | Yes |
+| Record a group call to `.mkv`, `.mka`, `.webm`, `.flac` | Yes, but the file has no duration |
+| `{ kind: 'external' }` and `{ kind: 'device' }` sources | Yes |
+| Seek, volume, speed and audio filters | No |
+| URLs and YouTube | No |
+| Video from a file or URL | No, and `ffprobe` is needed |
+| Record to `.mp3`, P2P recording, per-participant video recording | No |
+| RTMP publishing | No |
+
+With ffmpeg installed, local files play through ffmpeg by default. `ntgcalls` 4.0.0-rc04 goes silent for 3 to 4 seconds when a track moves between its decoder and ffmpeg, which would happen at the first `setVolume()`. Set `nativeFilePlayback: true` to prefer the native decoder anyway.
+
 ## What the source types mean
 
 | API/source | Actual behavior | Requirement/limit |
@@ -33,7 +49,7 @@ await tg.join(group, { kind: 'file', path: './clip.mp4' }, {
 
 ## Pinned source evidence
 
-Wrapper baseline: [`bdb4582dc433a37f54681e9ce93581eac7c389d8`](https://github.com/kotakbiasa/tgcalls-js/tree/bdb4582dc433a37f54681e9ce93581eac7c389d8). Native dependency for the measurements below: **ntgcalls 3.0.7** (historical evidence; the repository now pins `4.0.0-rc02`); inspected upstream revision: [`6cbf3c5404e00f72dcefb85c6b8fb856f7078557`](https://github.com/pytgcalls/ntgcalls/tree/6cbf3c5404e00f72dcefb85c6b8fb856f7078557). These are source/version pins; the installed prebuilt is identified separately by its hash below, not claimed to be a locally reproduced source build.
+Wrapper baseline: [`bdb4582dc433a37f54681e9ce93581eac7c389d8`](https://github.com/kotakbiasa/tgcalls-js/tree/bdb4582dc433a37f54681e9ce93581eac7c389d8). Native dependency for the measurements below: **ntgcalls 3.0.7** (historical evidence; the repository now pins `4.0.0-rc04`); inspected upstream revision: [`6cbf3c5404e00f72dcefb85c6b8fb856f7078557`](https://github.com/pytgcalls/ntgcalls/tree/6cbf3c5404e00f72dcefb85c6b8fb856f7078557). These are source/version pins; the installed prebuilt is identified separately by its hash below, not claimed to be a locally reproduced source build.
 
 - [`src/media.ts` audio L10–31](https://github.com/kotakbiasa/tgcalls-js/blob/bdb4582dc433a37f54681e9ce93581eac7c389d8/src/media.ts#L10-L31) and [video L160–183](https://github.com/kotakbiasa/tgcalls-js/blob/bdb4582dc433a37f54681e9ce93581eac7c389d8/src/media.ts#L160-L183): file/URL inputs invoke ffmpeg and return `MediaSource.SHELL`. Audio is `-f s16le -ac 2 -ar 48000`; video is `-f rawvideo -pix_fmt yuv420p` with scaling and an explicit frame rate.
 - [`MediaSourceFactory::from_input` L19–54](https://github.com/pytgcalls/ntgcalls/blob/6cbf3c5404e00f72dcefb85c6b8fb856f7078557/ntgcalls/src/media/media_source_factory.cpp#L19-L54): FILE constructs `io::FileReader`; FFMPEG throws at L43–45. [`from_audio_output` L57–78](https://github.com/pytgcalls/ntgcalls/blob/6cbf3c5404e00f72dcefb85c6b8fb856f7078557/ntgcalls/src/media/media_source_factory.cpp#L57-L78) throws the same exception for FFMPEG audio output at L72–74.

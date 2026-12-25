@@ -18,6 +18,7 @@ new TgCallsClient(options: TgCallsOptions)
 | `persistence` | `{ allowShell?: boolean; maxBytes?: number }` | `{ false, 1 MiB }` | Opsi penyimpanan state |
 | `restore` | `ResumeControllerOptions` | — | Opsi pemulihan `resumeFromState()` |
 | `idleTimeoutMs` | `number` | — | Otomatis keluar dari panggilan grup jika idle selama `N` ms |
+| `nativeFilePlayback` | `boolean` | hanya tanpa `ffmpeg` | Dekode file audio lokal di `ntgcalls` 4.x. `true` mengutamakannya walaupun `ffmpeg` terpasang (hening 3–4 detik saat berpindah ke `ffmpeg`); `false` selalu memakai `ffmpeg` |
 | `ffmpegPath` | `string` | `"ffmpeg"` | Path binary `ffmpeg` |
 | `ffprobePath` | `string` | `"ffprobe"` | Path binary `ffprobe` |
 | `ytDlpPath` | `string` | `"yt-dlp"` | Path binary `yt-dlp` |
@@ -94,5 +95,5 @@ new TgCallsClient(options: TgCallsOptions)
 - **P2P:** `getCallDenialReason(user, opts?)`, `canRequestCall(user, opts?)`, `listenCalls(opts)`, `callUser(user, opts?)`, `stopListeningCalls()`, `activeCallPeers()`, `getEmojiFingerprint(chat | handle)`
 - **Perekaman:** `startRecording(chat, path | { dir, video? }, opts?)`, `stopRecording(chat)`, `getRecording(chat)`, `isRecording(chat)`
 - **RTMP & Siaran:** `getStreamRtmpUrl(chat)`, `joinRtmp(chat, url, key, opts?)`, `joinStreamMode(chat, opts?)`
-- **Konferensi E2E:** `createConference(opts?)`, `joinConference(ref, opts?)`, `exportConferenceInvite(handle)`, `inviteConferenceParticipants(handle, users, opts?)`, `sendConferenceMessage(handle, msg)`, `getConferenceCapabilities()`, `activeConferences()`, `leaveConference(handle)`
+- **Konferensi E2E:** `createConference(opts?)`, `joinConference(ref, opts?)`, `exportConferenceInvite(handle)`, `inviteConferenceParticipants(handle, users, opts?)`, `sendConferenceMessage(handle, msg)`, `removeConferenceParticipants(handle, users, opts?)`, `getE2eParticipants(handle)`, `getConferenceCapabilities()`, `activeConferences()`, `leaveConference(handle)`
 - **Persistensi:** `flushState()`, `resumeFromState(opts?)`

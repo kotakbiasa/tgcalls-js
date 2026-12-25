@@ -35,7 +35,7 @@ account level — prefer `scripts/ci.sh` for verification.
 
 `npm install` from a git URL on some npm versions (e.g. npm 12) skips the optional
 `@ntgcalls/linux-x64` package → `Error: ntgcalls: no prebuilt binary for linux-x64`.
-Fix: `npm install @ntgcalls/linux-x64@3.0.7 --no-save` (match the `ntgcalls` version).
+Fix: `npm install @ntgcalls/linux-x64@4.0.0-rc04 --no-save` (match the `ntgcalls` version).
 
 ## Domain pitfalls (do not regress these)
 
@@ -50,7 +50,7 @@ Fix: `npm install @ntgcalls/linux-x64@3.0.7 --no-save` (match the `ntgcalls` ver
 - mtcute TL `Long` (low/high) objects must be preserved by reference — do not convert to
   bigint. GramJS/teleproto use plain bigint.
 - `ConnectionState` is numeric (CONNECTING=1, CONNECTED=2, FAILED=4, TIMEOUT=8, CLOSED=16).
-- On native CLOSED/FAILED, leave via MTProto BEFORE notifying listeners.
+- On native CLOSED/FAILED/TIMEOUT, leave via MTProto BEFORE notifying listeners.
 
 ## Conventions
 

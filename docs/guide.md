@@ -23,7 +23,8 @@ The same join-params string is sent in `JoinGroupCall`, and its ssrc is reused f
 { kind: 'shell'; command: string }              // command piping s16le 48kHz stereo PCM to stdout
 ```
 
-- **file / url** are decoded by ffmpeg to PCM (`-f s16le -ac 2 -ar 48000 pipe:1`).
+- **file / url** are decoded by ffmpeg to PCM (`-f s16le -ac 2 -ar 48000 pipe:1`). Without ffmpeg installed,
+  local audio files are decoded by `ntgcalls` itself; see [playing without ffmpeg](media-support.md#what-needs-ffmpeg).
 - **shell** gives you full control; the command must output raw PCM at 48 kHz stereo.
 - `joinYouTube()` resolves a page URL to a direct media URL via yt-dlp, then joins.
   With video it requests separate `bestvideo + bestaudio` streams (`audioUrl` carries the audio).
@@ -124,10 +125,10 @@ const path = await tg.stopRecording(chatId);          // finalizes the file
 tg.isRecording(chatId);                               // false now
 ```
 
-ntgcalls mixes all remote speakers natively and pipes PCM to ffmpeg, which encodes
-to the path (container from the extension). Options: `{ sampleRate: 48000, channels: 1 }`.
+ntgcalls mixes all remote speakers natively. It writes `.ogg`, `.opus`, `.wav`, `.mp4` and `.m4a`
+itself; formats such as `.mp3` are encoded by ffmpeg. Options: `{ sampleRate: 48000, channels: 1, native: true }`.
 One recording per chat; starting again replaces it. Leaving the call stops it too.
-After `stopRecording`, give ffmpeg a moment to finalize before reading the file.
+See [Recording](features/recording.md) for the full format table.
 
 ## P2P calls (incoming)
 
@@ -201,9 +202,10 @@ namespace per client to avoid ambiguous TL auto-detection. mtcute needs no `Api`
 
 - `leave(chat)` stops the native call and sends `LeaveGroupCall` (best-effort both).
 - A failed `join()` cleans up the native call and leaves any zombie participant.
-- On native `CLOSED`/`FAILED`, the library leaves via MTProto **before** notifying
+- On native `CLOSED`/`FAILED`/`TIMEOUT`, the library leaves via MTProto **before** notifying
   listeners, so you can safely destroy the MTProto client from the callback.
-- `await tg.dispose()` before disposing the MTProto client; avoid `process.exit()`
+- `await tg.dispose()` before disposing the MTProto client. If one step fails, everything else is still
+  cleaned up and the error is thrown at the end; avoid `process.exit()`
   immediately after native use (WebRTC teardown can abort).
 
 ## Typed errors

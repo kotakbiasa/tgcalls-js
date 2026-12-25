@@ -2,6 +2,8 @@
 
 `tgcalls-js` provides a **zero-ffmpeg, low-latency, bidirectional audio & video frame bridge** built directly on `ntgcalls`'s `MediaSource.EXTERNAL`, plus a **built-in Gemini Multimodal Live WebSocket bridge (`connectGeminiLive`)**, pure-JS PCM resampler (`16kHz / 24kHz ↔ 48kHz`), Voice Activity Detection (`onVoiceActivity`), paced barge-in interruption (`interruptAudio`), and incoming video frame subscription (`onVideoFrame` + `i420ToBmp`).
 
+In E2E conferences, `onAudioFrame()` and `onVideoFrame()` keep working after a membership recovery.
+
 ---
 
 ## 1. Built-In Gemini Live Bridge (`connectGeminiLive`)
@@ -42,6 +44,7 @@ await gemini.close();
 2. **Outgoing AI Voice (`24 kHz → 48 kHz`):** Receives Gemini's `audio/pcm;rate=24000` chunks, resamples them to `48000 Hz`, and queues paced 10 ms frames into `ntgcalls`.
 3. **Instant Barge-In Interruption:** When a participant interrupts Gemini (`serverContent.interrupted: true`), automatically calls `tg.interruptAudio(chat)` to drop remaining queued TTS frames immediately.
 4. **Multimodal Vision (`videoFrameIntervalMs`):** When enabled, captures incoming `camera`/`screen` I420 frames via `onVideoFrame`, converts them to 24-bit RGB BMP via `i420ToBmp()`, and streams them to Gemini Live (`image/bmp`).
+5. **Closed Sessions:** When the server closes the WebSocket, `onError` is called, `isReady` becomes `false` and the frame listeners are removed. Call `connectGeminiLive()` again to reconnect.
 
 ---
 
@@ -141,6 +144,7 @@ await tg.pushAudioFrame(handle, replyPcm, { sampleRate: 48000, channels: 1 });
 
 Subscribes to incoming `StreamMode.PLAYBACK` microphone frames.
 - For active **group calls** that do not have an active recording or broadcast viewer owning `PLAYBACK`, `onAudioFrame` automatically configures `PLAYBACK` microphone as `MediaSource.EXTERNAL` with your `sampleRate` and `channels`.
+- `onAudioFrame()`, `onVideoFrame()` and `enableSpeakerOutput()` can be active together in a group call. A mixed recording takes over the incoming audio and video, so they receive nothing until it stops, then resume. `enableSpeakerOutput()` is rejected during a recording.
 - Returns an unsubscribe function `() => void`.
 - If a group participant registry is active (e.g. after `getParticipants()`), `frame.peer` is automatically populated for each SSRC.
 
@@ -187,6 +191,8 @@ const stopVad = await tg.onVoiceActivity('@mygroup', (event) => {
   autoInterrupt: true, // automatically call interruptAudio(chat) on speechStart!
 });
 ```
+
+`speechEnd` also fires when a speaker's frames stop, for example after they mute or leave: 300 ms (or `silenceFrames` × 10 ms, if longer) after the last frame.
 
 ### `onVideoFrame(chat | handle, handler, options?)` & `i420ToBmp`
 

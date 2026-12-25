@@ -17,6 +17,8 @@ Dibangun di atas [`ntgcalls`](https://www.npmjs.com/package/ntgcalls) (engine We
 
 ---
 
+> **Ini dokumentasi versi beta** (`ntgcalls@4.0.0-rc04`). Untuk produksi, gunakan [branch stabil](https://github.com/kotakbiasa/tgcalls-js/tree/main).
+
 ## Fitur Utama
 
 | Kemampuan | Yang Tersedia | Panduan |
@@ -39,7 +41,26 @@ Dibangun di atas [`ntgcalls`](https://www.npmjs.com/package/ntgcalls) (engine We
 npm install --allow-git=all github:kotakbiasa/tgcalls-js#v0.4.0
 ```
 
-**Kebutuhan sistem:** Node.js ≥ 18, sesi **akun pengguna (userbot)** Telegram (akun bot biasa tidak diizinkan Telegram masuk ke voice chat), serta `ffmpeg` / `ffprobe` di `PATH` (opsional jika hanya memakai `{ kind: 'external' }`; `yt-dlp` hanya untuk `joinYouTube()`).
+### Stabil dan beta
+
+| | Branch | `ntgcalls` | Untuk |
+|---|---|---|---|
+| **Stabil** | [`main`](https://github.com/kotakbiasa/tgcalls-js/tree/main) | `3.0.7` | Produksi |
+| **Beta** | [`beta`](https://github.com/kotakbiasa/tgcalls-js/tree/beta) | `4.0.0-rc04` (kandidat rilis) | Mencoba fitur `ntgcalls` 4.x |
+
+```bash
+# Kode stabil terbaru, termasuk perbaikan setelah v0.4.0
+npm install --allow-git=all github:kotakbiasa/tgcalls-js#main
+
+# Beta
+npm install --allow-git=all github:kotakbiasa/tgcalls-js#beta
+```
+
+Isi branch berubah setiap ada push. Agar hasil instalasi selalu sama, pakai tag atau commit tertentu (`#<commit-sha>`).
+
+Hanya ada di beta: merekam ke format umum dan memutar file lokal tanpa ffmpeg, `onAudioFrame()` / `onVideoFrame()` di konferensi E2E, pesan terenkripsi di konferensi, dan mengeluarkan peserta konferensi.
+
+**Kebutuhan sistem:** Node.js ≥ 18, sesi **akun pengguna (userbot)** Telegram (akun bot biasa tidak diizinkan Telegram masuk ke voice chat), serta `ffmpeg` / `ffprobe` di `PATH` (opsional jika hanya memutar file audio lokal tanpa seek, volume, kecepatan, atau filter, atau hanya memakai `{ kind: 'external' }`; `yt-dlp` hanya untuk `joinYouTube()`).
 
 ---
 

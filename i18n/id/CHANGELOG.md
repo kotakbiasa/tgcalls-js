@@ -1,5 +1,22 @@
 # Catatan Rilis (Changelog)
 
+## Belum dirilis (beta)
+
+- **`ntgcalls` 4.0.0-rc04.**
+- **Rekam grup tanpa `ffmpeg`** ke `.ogg`, `.opus`, `.wav`, `.mp4`, dan `.m4a`.
+- **Putar file audio lokal tanpa `ffmpeg`** jika `ffmpeg` tidak terpasang; lihat opsi `nativeFilePlayback`.
+- **`onAudioFrame()` / `onVideoFrame()` berfungsi di konferensi E2E.**
+- **Mengeluarkan peserta konferensi** dengan `removeConferenceParticipants()`, serta event `conferenceParticipants`.
+- **Audio dan video eksternal diperbaiki** untuk `ntgcalls` 4.x.
+- **`dispose()` selalu tuntas:** langkah yang gagal tidak lagi membuat panggilan grup tetap tersambung.
+- **Gemini Live melaporkan sesi tertutup** lewat `onError`, dan `isReady` menjadi `false`.
+- **Frame grup tidak saling mengganti:** `onAudioFrame()`, `onVideoFrame()`, dan `enableSpeakerOutput()` bisa aktif bersamaan dan kembali setelah perekaman berhenti.
+- **Posisi lagu tetap benar** setelah `setVolume()`, `setSpeed()`, atau `setAudioFilter()` dipanggil berkali-kali atau setelah `seek()`.
+- **Perbaikan antrean:** lagu yang gagal dilewati, `skip()` dengan antrean kosong tidak lagi menahan lagu berikutnya, dan pemanggilan bersamaan berjalan berurutan.
+- **`muted: true` benar-benar senyap**, dan `mute()` / `unmute()` ikut mengubah status di Telegram.
+- **Lagu pertama setelah `joinIdle()` langsung terdengar.**
+- **`ConnectionState.TIMEOUT` ikut dibersihkan** seperti `FAILED`.
+
 ## 0.4.0 (2026-11-24)
 
 - **Integrasi Gemini Multimodal Live (`connectGeminiLive`):** sesi WebSocket `BidiGenerateContent` bawaan (`GeminiLiveSession`) yang menghubungkan voice chat grup, panggilan P2P 1-lawan-1, dan konferensi E2E langsung ke Google Gemini Live API (`models/gemini-2.5-flash-native-audio-latest`), lengkap dengan resampling PCM otomatis (`48 kHz ↔ 16 kHz / 24 kHz`), transkripsi audio input/output real-time, interupsi barge-in instan, dan pengiriman frame video multimodal (`i420ToBmp`) — terverifikasi live di panggilan suara P2P Telegram.

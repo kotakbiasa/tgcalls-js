@@ -4,7 +4,7 @@
 
 | Mode | Call Type | Output | Attribution | Validation |
 |---|---|---|---|---|
-| **Mixed audio** (`startRecording(chat, path)`) | Group call | Single `.wav`/`.mp3`/`.opus` file | All speakers mixed together | Best-effort `ffmpeg` pipe |
+| **Mixed audio** (`startRecording(chat, path)`) | Group call | Single `.wav`/`.mp3`/`.opus` file | All speakers mixed together | `ntgcalls` encoder or `ffmpeg`, depending on the extension |
 | **Per-participant folder** (`startRecording(chat, { dir, video })`) | Group call (RTC / STREAM) | Separate `.wav` (mic) + `.mp4` (camera/screen) per speaker + `manifest.json` | Full peer ID + SSRC + device | Drained + `ffprobe`-validated (`status: 'saved'`) |
 | **P2P remote recording** (`listenCalls` / `callUser` `record`) | 1-on-1 P2P call | Remote audio or muxed H.264/AAC `.mp4`/`.mkv` | Remote peer user ID | `recordingStopped` status |
 
@@ -12,7 +12,15 @@
 
 ## 1. Mixed Group Audio Recording
 
-Pass a file path string to `startRecording()`. `ntgcalls` mixes all remote speakers natively into a single `s16le` PCM stream and pipes it to `ffmpeg`, which chooses the container/codec from the file extension (`.wav`, `.mp3`, `.opus`, `.m4a`, etc.).
+Pass a file path string to `startRecording()`. `ntgcalls` mixes all remote speakers natively, and the file extension decides who encodes the result:
+
+| Extension | Encoder | Needs `ffmpeg`? |
+|---|---|---|
+| `.ogg`, `.opus`, `.wav`, `.mp4`, `.m4a` | `ntgcalls` | No |
+| `.mkv`, `.mka`, `.webm`, `.flac` | `ffmpeg`; `ntgcalls` when `ffmpeg` is missing | No, but without it the file has no duration |
+| Anything else, such as `.mp3` | `ffmpeg` | Yes |
+
+A `sampleRate` other than 48000, or `native: false`, always uses `ffmpeg`. Per-participant video and P2P recordings use `ffmpeg` too.
 
 ```ts
 await tg.joinIdle('@mygroup');
@@ -20,6 +28,7 @@ await tg.joinIdle('@mygroup');
 const info = await tg.startRecording('@mygroup', './recordings/meeting.mp3', {
   sampleRate: 48000, // default: 48000
   channels: 1,       // default: 1 (mono); pass 2 for stereo
+  // native: false,  // always encode with ffmpeg
 });
 
 console.log('Recording started at:', new Date(info.startedAt));

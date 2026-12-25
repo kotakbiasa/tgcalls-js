@@ -4,15 +4,17 @@
 
 ---
 
-## Matriks Kemampuan Native (`ntgcalls` 3.0.7 vs 4.0.0+)
+## Matriks Kemampuan Native (`ntgcalls` 3.0.7 vs 4.x)
 
 Gunakan `tg.getConferenceCapabilities()` untuk memeriksa kemampuan binary `ntgcalls` saat runtime:
 
-| Kemampuan | `ntgcalls@3.0.7` | `ntgcalls >= 4.0.0-alpha03` | Keterangan |
+| Kemampuan | `ntgcalls@3.0.7` | `ntgcalls >= 4.0.0-rc02` | Keterangan |
 |---|---|---|---|
 | `coreLifecycle` (buat, gabung, undang, subchain, audio/video, emoji fingerprint) | ✅ Didukung | ✅ Didukung | Terverifikasi live dengan 2 akun |
 | `applicationEncryption` (`sendConferenceMessage` / `conferenceMessage`) | ❌ Melempar `UnsupportedNativeCapabilityError` | ✅ Otomatis aktif | Memakai `encryptMessage` / `decryptMessage` native |
-| `removeParticipants` / `rekey` | ❌ Menunggu upstream | ❌ Menunggu upstream | Tidak pernah fallback ke plaintext |
+| `removeParticipants` (`removeConferenceParticipants`) | ❌ Melempar `UnsupportedNativeCapabilityError` | ✅ Otomatis aktif | Kunci E2E otomatis diganti untuk peserta yang tersisa |
+| `e2eParticipants` (`getE2eParticipants`) | ❌ Melempar `UnsupportedNativeCapabilityError` | ✅ Otomatis aktif | Daftar ID user di rantai E2E |
+| `rekey` (`rekeyConference`) | ❌ Melempar `UnsupportedNativeCapabilityError` | ❌ Menunggu upstream | Tidak pernah fallback ke plaintext |
 
 ---
 
@@ -58,3 +60,19 @@ if (tg.getConferenceCapabilities().applicationEncryption) {
   await tg.sendConferenceMessage(hostHandle, 'Halo konferensi E2E!');
 }
 ```
+
+---
+
+## Mengeluarkan Peserta (`ntgcalls >= 4.0.0-rc02`)
+
+```ts
+const caps = tg.getConferenceCapabilities();
+if (caps.removeParticipants) {
+  // `{ onlyLeft: true }` hanya membersihkan peserta yang sudah keluar
+  const hasil = await tg.removeConferenceParticipants(hostHandle, [userId], { kick: true });
+  console.log('Dikeluarkan:', hasil.userIds);
+  console.log('Sisa peserta E2E:', await tg.getE2eParticipants(hostHandle));
+}
+```
+
+Event `conferenceParticipants` melaporkan perubahan daftar peserta E2E, dan `conferenceError` menerima `ConferenceE2eFailureError` jika enkripsi native gagal.

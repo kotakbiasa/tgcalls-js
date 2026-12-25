@@ -54,6 +54,8 @@ await tg.join('@mygroup', {
 
 `ffmpeg` automatically decodes and resamples audio to **48 kHz, 16-bit signed little-endian (`s16le`) stereo PCM** for `ntgcalls`.
 
+**Without `ffmpeg` installed**, `ntgcalls` 4.x decodes local audio files itself, as long as no video, seek, volume, speed or filter is requested. Set `nativeFilePlayback: true` to prefer this decoder even when `ffmpeg` is installed; the first volume, speed, filter or seek change of a track is then followed by 3 to 4 seconds of silence. `false` always uses `ffmpeg`.
+
 ### 2. Direct Media URL (`{ kind: 'url', url, audioUrl? }`)
 
 Streams directly from HTTP/HTTPS URLs, HLS playlists (`.m3u8`), Icecast/Shoutcast radio streams, or CDN links.
@@ -101,7 +103,7 @@ Bypasses `ffmpeg` completely and configures `ntgcalls` with `MediaSource.EXTERNA
 
 | Option | Type | Default | Detailed Behavior |
 |---|---|---|---|
-| `muted` | `boolean` | `false` | Calls `ntgcalls.mute()` before connecting and sets `muted: true` in `phone.joinGroupCall`. |
+| `muted` | `boolean` | `false` | Joins without sending any sound and sets `muted: true` in `phone.joinGroupCall`. Stays muted until you call `unmute()`. |
 | `paused` | `boolean` | `false` | Calls `ntgcalls.pause()` before connecting so media waits until you call `resume()`. |
 | `autoLeave` | `boolean` | `true` | Automatically calls `leave()` when playback finishes. Automatically disabled if you register any `streamEnd` event listener, or if a playlist queue/hold track is active. |
 | `allowCreate` | `boolean` | `false` | If the chat has no active voice chat, creates one via `phone.createGroupCall`. Requires admin permissions in the group/channel. |
@@ -187,6 +189,8 @@ await tg.joinYouTube('@mygroup', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', 
 await tg.joinIdle('@mygroup');
 ```
 
+The first track you start (`play()`, `enqueue()`, `setSource()`) unmutes the call, unless you passed `muted: true` or called `mute()`.
+
 > **UDP-restricted hosts:** On servers where outbound UDP is blocked, a regular WebRTC join can be kicked by Telegram after ~25 seconds due to ICE timeout. When `joinIdle(chat, { allowCreate: true })` creates a **new** voice chat, it creates it in RTMP-stream mode so idle presence stays connected. Existing RTC voice chats are never converted.
 
 ---
@@ -216,10 +220,10 @@ Reports native WebRTC connection state transitions (`ConnectionState` enum from 
 | `1` | `CONNECTING` | ICE/DTLS handshake in progress |
 | `2` | `CONNECTED` | Media transport established |
 | `4` | `FAILED` | ICE/transport failed (triggers automatic cleanup) |
-| `8` | `TIMEOUT` | Connection timed out |
+| `8` | `TIMEOUT` | Connection timed out (triggers automatic cleanup) |
 | `16` | `CLOSED` | Call ended or disconnected (triggers automatic cleanup) |
 
-When `CLOSED` or `FAILED` occurs, `tgcalls-js` automatically stops any active recordings, leaves the MTProto call, cleans up internal state, and then notifies your `connectionChange` listeners.
+When `CLOSED`, `FAILED` or `TIMEOUT` occurs, `tgcalls-js` automatically stops any active recordings, leaves the MTProto call, cleans up internal state, and then notifies your `connectionChange` listeners.
 
 ---
 

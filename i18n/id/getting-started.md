@@ -5,7 +5,7 @@
 | Kebutuhan | Alasan |
 |---|---|
 | Node.js ≥ 18 | Runtime (sudah diuji di Node 20 & 22) |
-| `ffmpeg` di `PATH` | Dekode file/URL, perekaman audio gabungan, muxing video, dan encoding RTMP (tidak diperlukan jika hanya memakai `{ kind: 'external' }`) |
+| `ffmpeg` di `PATH` | URL, video, seek/volume/kecepatan/filter, rekaman `.mp3` dan P2P, serta RTMP. Opsional untuk [audio lokal biasa dan format rekaman umum](media-support.md) |
 | `ffprobe` di `PATH` | Probing resolusi/FPS video dan validasi hasil rekaman folder |
 | `yt-dlp` di `PATH` | Hanya diperlukan untuk `joinYouTube()` / `resolveYouTube()` |
 | Sesi **akun user** Telegram | Telegram tidak mengizinkan akun bot (`@BotFather`) bergabung ke voice chat |
@@ -23,6 +23,25 @@ brew install ffmpeg yt-dlp         # macOS
 ```bash
 npm install --allow-git=all github:kotakbiasa/tgcalls-js#v0.4.0
 ```
+
+### Stabil dan beta
+
+| | Branch | `ntgcalls` | Untuk |
+|---|---|---|---|
+| **Stabil** | [`main`](https://github.com/kotakbiasa/tgcalls-js/tree/main) | `3.0.7` | Produksi |
+| **Beta** | [`beta`](https://github.com/kotakbiasa/tgcalls-js/tree/beta) | `4.0.0-rc04` (kandidat rilis) | Mencoba fitur `ntgcalls` 4.x |
+
+```bash
+# Kode stabil terbaru, termasuk perbaikan setelah v0.4.0
+npm install --allow-git=all github:kotakbiasa/tgcalls-js#main
+
+# Beta
+npm install --allow-git=all github:kotakbiasa/tgcalls-js#beta
+```
+
+Isi branch berubah setiap ada push. Agar hasil instalasi selalu sama, pakai tag atau commit tertentu (`#<commit-sha>`).
+
+Hanya ada di beta: merekam ke format umum dan memutar file lokal tanpa ffmpeg, `onAudioFrame()` / `onVideoFrame()` di konferensi E2E, pesan terenkripsi di konferensi, dan mengeluarkan peserta konferensi.
 
 Pasang juga salah satu client MTProto pilihanmu:
 

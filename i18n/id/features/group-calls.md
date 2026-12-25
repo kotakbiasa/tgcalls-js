@@ -48,6 +48,8 @@ await tg.join('@grupku', {
 });
 ```
 
+**Tanpa `ffmpeg`**, `ntgcalls` 4.x mendekode sendiri file audio lokal, selama tidak memakai video, seek, volume, kecepatan, atau filter. Isi `nativeFilePlayback: true` untuk mengutamakan decoder ini walaupun `ffmpeg` terpasang; akibatnya, perubahan pertama volume, kecepatan, filter, atau seek pada sebuah lagu diikuti hening 3–4 detik. `false` selalu memakai `ffmpeg`.
+
 ### 2. URL Media Langsung (`{ kind: 'url', url, audioUrl? }`)
 
 Streaming langsung dari URL HTTP/HTTPS, playlist HLS (`.m3u8`), radio Icecast/Shoutcast, atau link CDN. Mendukung stream video dan audio terpisah lewat `audioUrl`.
@@ -83,7 +85,7 @@ Tanpa `ffmpeg` sama sekali (`MediaSource.EXTERNAL`). Digunakan bersama `pushAudi
 
 | Opsi | Tipe | Default | Perilaku Detail |
 |---|---|---|---|
-| `muted` | `boolean` | `false` | Bergabung dalam keadaan mikrofon di-mute |
+| `muted` | `boolean` | `false` | Bergabung tanpa mengirim suara, dan tetap di-mute sampai `unmute()` dipanggil |
 | `paused` | `boolean` | `false` | Menjeda capture sebelum koneksi transport terhubung |
 | `autoLeave` | `boolean` | `true` | Otomatis keluar saat stream selesai (dinonaktifkan jika ada listener `streamEnd` atau antrean aktif) |
 | `allowCreate` | `boolean` | `false` | Membuat voice chat baru jika belum ada (wajib admin) |
@@ -131,3 +133,5 @@ await tg.joinYouTube('@grupku', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', {
 // Bergabung tanpa mengirim suara (cocok untuk bot perekam / pemantau)
 await tg.joinIdle('@grupku', { allowCreate: true });
 ```
+
+Lagu pertama yang diputar (`play()`, `enqueue()`, `setSource()`) otomatis membuka mute, kecuali kamu memberi `muted: true` atau memanggil `mute()`.
