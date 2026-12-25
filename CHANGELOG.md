@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Fix audio leaking from a muted join:** `muted: true` now silences the call. `ntgcalls` ignored a mute made before the connection, so conferences kept sending audio; group calls used the same order.
+- **Mute status reaches Telegram:** `mute()` and `unmute()` also update our participant with `phone.editGroupCallParticipant`, and both accept a `ConferenceHandle`. If Telegram refuses, the local change stays and the refusal is logged.
+- **First track after `joinIdle()` is audible:** the automatic mute of `joinIdle()` ends when a source starts. An explicit `muted: true` or `mute()` is kept.
 - **Clean up on `ConnectionState.TIMEOUT`:** group calls, conferences and P2P calls now treat a native timeout like `FAILED`; previously the call stayed registered and `LeaveGroupCall` was never sent.
 
 ## 0.4.0 (2026-11-24)

@@ -192,6 +192,8 @@ export class TgCallsClient {
   private readonly restoreController?: ResumeController;
   private readonly desiredGroups = new Map<string, SavedGroup>();
   private readonly pausedGroups = new Set<bigint>();
+  /** Calls muted by joinIdle() itself, not by the caller: the first real source unmutes them. */
+  private readonly idleMuted = new Set<bigint>();
   private readonly groupJoinOptions = new Map<bigint, JoinOptions>();
   private readonly recordingSegments = new Map<bigint, number>();
   /** Original recording target per chat, so resumes never grow the filename. */
@@ -340,7 +342,7 @@ export class TgCallsClient {
         this.desiredGroups.set(String(id), {
           kind: this.viewers.has(id) ? 'group-viewer' : 'group-rtc', chatId: String(id),
           source: this.isIdleSource(active.source) ? null : { ...active.source },
-          join: { muted: active.muted, autoLeave: active.autoLeave, ...(join?.inviteHash ? { inviteHash: join.inviteHash } : {}) },
+          join: { muted: active.muted && !this.idleMuted.has(id), autoLeave: active.autoLeave, ...(join?.inviteHash ? { inviteHash: join.inviteHash } : {}) },
           paused: this.pausedGroups.has(id),
           playlist: { queue: (queue?.queue ?? []).map((source) => ({ ...source })), hold: queue?.hold ? { ...queue.hold } : null },
           ...(video ? { video: { device: video.device, options: { ...video.target } } } : {}),
@@ -449,6 +451,8 @@ export class TgCallsClient {
       videoStopped: !(cameraVideo || deviceCamera),
     });
     await this.ntg.connect(chatId, connParams, false);
+    // ntgcalls keeps sending audio when mute() was only called before connect().
+    if (options.muted) {await this.ntg.mute(chatId);}
     // dispose() may have completed while this join was awaiting connect:
     // roll back instead of registering a call on a disposed client.
     if (this.disposed) {throw new ClientDisposedError();}
@@ -593,6 +597,7 @@ export class TgCallsClient {
       if (options.paused) {await this.ntg.pause(chatId); this.pausedGroups.add(chatId);}
       this.wireNative();
       await this.ntg.connect(chatId, params, false);
+      await this.ntg.mute(chatId); // see joinInner(): a mute before connect() does not hold
       if (this.disposed) {throw new ClientDisposedError();}
       const idleConnectFailed = this.joinConnectFailed.get(chatId);
       if (idleConnectFailed !== undefined) {
@@ -613,6 +618,7 @@ export class TgCallsClient {
         joinedAt: Date.now(),
       });
       this.groupJoinOptions.set(chatId, { ...options });
+      if (options.muted !== true) {this.idleMuted.add(chatId);}
       this.scheduleIdleTimer(chatId);
       this.wireNative();
       await this.persistGroup(chatId);
@@ -792,6 +798,7 @@ export class TgCallsClient {
     this.calls.delete(id);
     this.videoState.delete(id);
     this.ended.delete(id);
+    this.idleMuted.delete(id);
     this.playlists.delete(id);
     this.playbackControls.delete(id);
 
@@ -846,22 +853,42 @@ export class TgCallsClient {
     return ok;
   }
 
-  async mute(chatId: ChatRef): Promise<boolean> {
-    const id = await this.resolveChatId(chatId);
-    const ok = await this.ntg.mute(this.nativeGroupId(id));
+  /** Stop sending our audio and show us as muted in Telegram. */
+  async mute(chat: ChatRef | ConferenceHandle): Promise<boolean> {
+    return this.setMuted(chat, true);
+  }
+
+  /** Send our audio again and show us as unmuted in Telegram. */
+  async unmute(chat: ChatRef | ConferenceHandle): Promise<boolean> {
+    return this.setMuted(chat, false);
+  }
+
+  private async setMuted(chat: ChatRef | ConferenceHandle, muted: boolean): Promise<boolean> {
+    if (typeof chat === 'object') {
+      const ok = await this.conferences().setMuted(chat, muted);
+      await this.publishMuted(this.conferences().getCallRef(chat), 'self', muted);
+      return ok;
+    }
+    const id = await this.resolveChatId(chat);
+    const nativeId = this.nativeGroupId(id);
+    const ok = muted ? await this.ntg.mute(nativeId) : await this.ntg.unmute(nativeId);
+    this.idleMuted.delete(id);
     const active = this.calls.get(id);
-    if (active) {active.muted = true;}
+    if (active) {
+      active.muted = muted;
+      if (!this.viewers.has(id)) {await this.publishMuted(active.call, this.groupJoinOptions.get(id)?.joinAs ?? 'self', muted);}
+    }
     await this.persistGroup(id);
     return ok;
   }
 
-  async unmute(chatId: ChatRef): Promise<boolean> {
-    const id = await this.resolveChatId(chatId);
-    const ok = await this.ntg.unmute(this.nativeGroupId(id));
-    const active = this.calls.get(id);
-    if (active) {active.muted = false;}
-    await this.persistGroup(id);
-    return ok;
+  /** Tell Telegram about a local mute change. The native change already applied, so a refusal is only logged. */
+  private async publishMuted(call: unknown, participant: ChatRef | 'self', muted: boolean): Promise<void> {
+    try {
+      await this.adapter.editGroupCallParticipant?.(call, participant, { muted });
+    } catch (error) {
+      this.opts.logger?.error(`[tgcalls-js] Telegram rejected the ${muted ? 'mute' : 'unmute'}:`, error);
+    }
   }
 
   /** Seconds streamed so far. */
@@ -1027,6 +1054,7 @@ export class TgCallsClient {
       this.scheduleIdleTimer(id);
     } else {
       this.clearIdleTimer(id);
+      if (this.idleMuted.has(id)) {await this.setMuted(id, false);}
     }
     await this.persistGroup(id);
   }
@@ -1638,6 +1666,8 @@ export class TgCallsClient {
       finishSubchainRequest: (id, subchain) => this.ntg.finishSubchainRequest(id, subchain),
       connect: (id, params, screen) => this.ntg.connect(id, params, screen),
       stop: (id) => this.ntg.stop(id),
+      mute: (id) => this.ntg.mute(id),
+      unmute: (id) => this.ntg.unmute(id),
       updateAudioSsrcMappings: (id, values) => this.ntg.updateAudioSsrcMappings(id, values),
       addIncomingVideo: (id, user, endpoint, groups) => this.ntg.addIncomingVideo(id, user, endpoint, groups),
       removeIncomingVideo: (id, endpoint) => this.ntg.removeIncomingVideo(id, endpoint),
@@ -1689,8 +1719,6 @@ export class TgCallsClient {
           media.camera = videoDescription(options.source, { ...options.video, ...probed }, this.opts);
         }
         await this.ntg.setStreamSources(id, StreamMode.CAPTURE, media);
-        if (options.muted ?? !options.source) await this.ntg.mute(id);
-        else await this.ntg.unmute(id);
         if (options.prepareCapture) await options.prepareCapture(id, signal);
       },
     };
@@ -2289,6 +2317,7 @@ export class TgCallsClient {
     this.chatAliases.clear();
     this.videoState.clear();
     this.ended.clear();
+    this.idleMuted.clear();
     this.playbackControls.clear();
     this.pacedAudioQueues.forEach((q) => q.interrupt());
     this.pacedAudioQueues.clear();
