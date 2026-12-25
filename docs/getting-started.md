@@ -24,6 +24,25 @@ brew install ffmpeg yt-dlp         # macOS
 npm install --allow-git=all github:kotakbiasa/tgcalls-js#v0.4.0
 ```
 
+### Stable and beta
+
+| | Branch | `ntgcalls` | Use it for |
+|---|---|---|---|
+| **Stable** | [`main`](https://github.com/kotakbiasa/tgcalls-js/tree/main) | `3.0.7` | Production |
+| **Beta** | [`beta`](https://github.com/kotakbiasa/tgcalls-js/tree/beta) | `4.0.0-rc04` (release candidate) | Trying `ntgcalls` 4.x features |
+
+```bash
+# Newest stable code, including fixes made after v0.4.0
+npm install --allow-git=all github:kotakbiasa/tgcalls-js#main
+
+# Beta
+npm install --allow-git=all github:kotakbiasa/tgcalls-js#beta
+```
+
+A branch moves with every push. For a reproducible install, pin the tag or a commit (`#<commit-sha>`).
+
+Only in beta: recording to common formats and playing local files without ffmpeg, `onAudioFrame()` / `onVideoFrame()` in E2E conferences, encrypted conference messages, and removing conference participants.
+
 npm 12+ blocks git dependencies by default (`EALLOWGIT`); `--allow-git=all`
 opts in for this install.
 

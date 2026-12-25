@@ -10,7 +10,7 @@ Gunakan `tg.getConferenceCapabilities()` untuk memeriksa kemampuan binary `ntgca
 
 | Kemampuan | `ntgcalls@3.0.7` | `ntgcalls >= 4.0.0-alpha03` | Keterangan |
 |---|---|---|---|
-| `coreLifecycle` (buat, gabung, undang, subchain, audio/video, emoji fingerprint) | ✅ Didukung | ✅ Didukung | Terverifikasi live dengan 2 akun |
+| `coreLifecycle` (buat, gabung, undang, subchain, kirim audio/video, emoji fingerprint) | ✅ Didukung | ✅ Didukung | Terverifikasi live dengan 2 akun |
 | `applicationEncryption` (`sendConferenceMessage` / `conferenceMessage`) | ❌ Melempar `UnsupportedNativeCapabilityError` | ✅ Otomatis aktif | Memakai `encryptMessage` / `decryptMessage` native |
 | `removeParticipants` / `rekey` | ❌ Menunggu upstream | ❌ Menunggu upstream | Tidak pernah fallback ke plaintext |
 

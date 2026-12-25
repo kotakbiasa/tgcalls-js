@@ -200,9 +200,10 @@ namespace per client to avoid ambiguous TL auto-detection. mtcute needs no `Api`
 
 - `leave(chat)` stops the native call and sends `LeaveGroupCall` (best-effort both).
 - A failed `join()` cleans up the native call and leaves any zombie participant.
-- On native `CLOSED`/`FAILED`, the library leaves via MTProto **before** notifying
+- On native `CLOSED`/`FAILED`/`TIMEOUT`, the library leaves via MTProto **before** notifying
   listeners, so you can safely destroy the MTProto client from the callback.
-- `await tg.dispose()` before disposing the MTProto client; avoid `process.exit()`
+- `await tg.dispose()` before disposing the MTProto client. If one step fails, everything else is still
+  cleaned up and the error is thrown at the end; avoid `process.exit()`
   immediately after native use (WebRTC teardown can abort).
 
 ## Typed errors

@@ -83,7 +83,7 @@ Tanpa `ffmpeg` sama sekali (`MediaSource.EXTERNAL`). Digunakan bersama `pushAudi
 
 | Opsi | Tipe | Default | Perilaku Detail |
 |---|---|---|---|
-| `muted` | `boolean` | `false` | Bergabung dalam keadaan mikrofon di-mute |
+| `muted` | `boolean` | `false` | Bergabung tanpa mengirim suara, dan tetap di-mute sampai `unmute()` dipanggil |
 | `paused` | `boolean` | `false` | Menjeda capture sebelum koneksi transport terhubung |
 | `autoLeave` | `boolean` | `true` | Otomatis keluar saat stream selesai (dinonaktifkan jika ada listener `streamEnd` atau antrean aktif) |
 | `allowCreate` | `boolean` | `false` | Membuat voice chat baru jika belum ada (wajib admin) |
@@ -131,3 +131,5 @@ await tg.joinYouTube('@grupku', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', {
 // Bergabung tanpa mengirim suara (cocok untuk bot perekam / pemantau)
 await tg.joinIdle('@grupku', { allowCreate: true });
 ```
+
+Lagu pertama yang diputar (`play()`, `enqueue()`, `setSource()`) otomatis membuka mute, kecuali kamu memberi `muted: true` atau memanggil `mute()`.

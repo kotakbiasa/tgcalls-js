@@ -21,6 +21,8 @@ When the current track finishes (`streamEnd`), `tgcalls-js` resolves what to pla
 4. **Hold track:** If the queue is empty and `playOnHold()` was set, plays the hold track.
 5. **End of playback:** If none of the above apply, fires `streamEnd` (and auto-leaves only if `autoLeave` is `true` and no `streamEnd` listener is registered).
 
+A queued track that fails to start is logged and skipped. A looped or hold track that ends within a second restarts at most once per second. Concurrent `play()`, `enqueue()`, `playNext()` and `skip()` calls run in call order.
+
 ### Playlist Methods
 
 | Method | Signature | Detailed Behavior |
@@ -28,7 +30,7 @@ When the current track finishes (`streamEnd`), `tgcalls-js` resolves what to pla
 | `play` | `(chat, source, options?) => Promise<JoinResult>` | If not in a call, joins with `autoLeave: false` and starts `source`. If already in a call, immediately replaces the current track via `setSource()` without leaving. |
 | `enqueue` | `(chat, source) => Promise<void>` | If not in a call, joins with `autoLeave: false` and starts playing immediately. If currently idle (`joinIdle`), starts playing immediately. Otherwise appends `source` to the queue. |
 | `then` | `(chat, source) => Promise<void>` | Chainable alias for `enqueue()`. |
-| `skip` | `(chat) => Promise<void>` | Immediately advances to the next queued track (or hold track). If nothing is queued, pauses capture (`ntgcalls.pause()`) and keeps the call open. |
+| `skip` | `(chat) => Promise<void>` | Immediately advances to the next queued track (or hold track). If nothing is queued, pauses capture (`ntgcalls.pause()`) and keeps the call open: the next track you add starts at once, and `resume()` continues the skipped one. With loop `'all'`, the skipped track moves to the end of the queue. |
 | `playOnHold` | `(chat, source \| null) => Promise<void>` | Sets background/hold music looped while the queue is empty. Pass `null` to disable. |
 | `clearQueue` | `(chat) => Promise<void>` | Empties the queue and clears the hold track. The currently playing track keeps playing. |
 | `playNext` | `(chat, source) => Promise<void>` | Inserts `source` at the front of the queue (`index 0`), or starts immediately if idle / not in a call. |
@@ -69,7 +71,7 @@ Playback controls operate on `file` and `url` sources by rebuilding the `ffmpeg`
 ### How Each Control Works
 
 - **`seek(chat, seconds)`:** Validates `seconds >= 0`, then calls `setSource()` with `-ss <seconds>` while preserving your current `volume`, `speed`, and video channel. Throws if the current source is `'shell'` or `'external'` (which are live streams with no seekable timeline).
-- **`setVolume(chat, percent)`:** Accepts `0` to `200` (default `100`). Stores the setting per chat and, if a `file`/`url` track is active, queries `await tg.time(chat)` and restarts the pipeline from the current playback position with `-af volume=<percent/100>`.
+- **`setVolume(chat, percent)`:** Accepts `0` to `200` (default `100`). Stores the setting per chat and, if a `file`/`url` track is active, restarts the pipeline from the current position in the track with `-af volume=<percent/100>`. A paused track stays paused.
 - **`setSpeed(chat, rate)`:** Accepts `0.5` to `2.0` (default `1.0`). Applies `-af atempo=<rate>` to audio and `setpts=PTS/<rate>` to video (if active), resuming from the current playback position.
 - **`setLoop(chat, mode)`:** Sets `'off'`, `'one'`, or `'all'`. Applies automatically on the next track transition.
 
@@ -80,7 +82,7 @@ Playback controls operate on `file` and `url` sources by rebuilding the `ffmpeg`
 | `setSpeed(chat, rate)` | `0.5` – `2.0` | `1.0` | Yes (until `leave()` or changed again) |
 | `setLoop(chat, mode)` | `'off' \| 'one' \| 'all'` | `'off'` | Yes (until `leave()` or changed again) |
 | `getLoop(chat)` | — | `'off'` | Sync getter |
-| `getPlaybackControls(chat)` | — | `{ volume: 100, speed: 1, loop: 'off' }` | Sync snapshot |
+| `getPlaybackControls(chat)` | — | `{ volume: 100, speed: 1, loop: 'off', filter: 'off' }` | Sync snapshot |
 
 ```ts
 await tg.play('@mygroup', { kind: 'file', path: './song.mp3' });
@@ -151,7 +153,7 @@ await tg.endGroupCall('@mygroup');
 
 ### Pause, Resume, Mute & Unmute
 
-These map directly to native `ntgcalls` controls without restarting `ffmpeg`:
+These use native `ntgcalls` controls without restarting `ffmpeg`. `mute()` and `unmute()` also update your status in Telegram and accept a `ConferenceHandle`; if Telegram refuses the change, the local one stays and the refusal is logged.
 
 ```ts
 await tg.pause('@mygroup');   // pauses capture stream (keeps position)

@@ -101,7 +101,7 @@ Bypasses `ffmpeg` completely and configures `ntgcalls` with `MediaSource.EXTERNA
 
 | Option | Type | Default | Detailed Behavior |
 |---|---|---|---|
-| `muted` | `boolean` | `false` | Calls `ntgcalls.mute()` before connecting and sets `muted: true` in `phone.joinGroupCall`. |
+| `muted` | `boolean` | `false` | Joins without sending any sound and sets `muted: true` in `phone.joinGroupCall`. Stays muted until you call `unmute()`. |
 | `paused` | `boolean` | `false` | Calls `ntgcalls.pause()` before connecting so media waits until you call `resume()`. |
 | `autoLeave` | `boolean` | `true` | Automatically calls `leave()` when playback finishes. Automatically disabled if you register any `streamEnd` event listener, or if a playlist queue/hold track is active. |
 | `allowCreate` | `boolean` | `false` | If the chat has no active voice chat, creates one via `phone.createGroupCall`. Requires admin permissions in the group/channel. |
@@ -187,6 +187,8 @@ await tg.joinYouTube('@mygroup', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', 
 await tg.joinIdle('@mygroup');
 ```
 
+The first track you start (`play()`, `enqueue()`, `setSource()`) unmutes the call, unless you passed `muted: true` or called `mute()`.
+
 > **UDP-restricted hosts:** On servers where outbound UDP is blocked, a regular WebRTC join can be kicked by Telegram after ~25 seconds due to ICE timeout. When `joinIdle(chat, { allowCreate: true })` creates a **new** voice chat, it creates it in RTMP-stream mode so idle presence stays connected. Existing RTC voice chats are never converted.
 
 ---
@@ -216,10 +218,10 @@ Reports native WebRTC connection state transitions (`ConnectionState` enum from 
 | `1` | `CONNECTING` | ICE/DTLS handshake in progress |
 | `2` | `CONNECTED` | Media transport established |
 | `4` | `FAILED` | ICE/transport failed (triggers automatic cleanup) |
-| `8` | `TIMEOUT` | Connection timed out |
+| `8` | `TIMEOUT` | Connection timed out (triggers automatic cleanup) |
 | `16` | `CLOSED` | Call ended or disconnected (triggers automatic cleanup) |
 
-When `CLOSED` or `FAILED` occurs, `tgcalls-js` automatically stops any active recordings, leaves the MTProto call, cleans up internal state, and then notifies your `connectionChange` listeners.
+When `CLOSED`, `FAILED` or `TIMEOUT` occurs, `tgcalls-js` automatically stops any active recordings, leaves the MTProto call, cleans up internal state, and then notifies your `connectionChange` listeners.
 
 ---
 

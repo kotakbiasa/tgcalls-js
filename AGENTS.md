@@ -50,7 +50,7 @@ Fix: `npm install @ntgcalls/linux-x64@3.0.7 --no-save` (match the `ntgcalls` ver
 - mtcute TL `Long` (low/high) objects must be preserved by reference — do not convert to
   bigint. GramJS/teleproto use plain bigint.
 - `ConnectionState` is numeric (CONNECTING=1, CONNECTED=2, FAILED=4, TIMEOUT=8, CLOSED=16).
-- On native CLOSED/FAILED, leave via MTProto BEFORE notifying listeners.
+- On native CLOSED/FAILED/TIMEOUT, leave via MTProto BEFORE notifying listeners.
 
 ## Conventions
 

@@ -2,6 +2,8 @@
 
 `tgcalls-js` menyediakan **jembatan frame audio PCM & video I420 dua arah tanpa `ffmpeg`** di atas `MediaSource.EXTERNAL` milik `ntgcalls`, lengkap dengan **integrasi langsung Google Gemini Multimodal Live (`connectGeminiLive`)**, resampler PCM murni (`16kHz / 24kHz ↔ 48kHz`), deteksi aktivitas suara (`onVoiceActivity` VAD), pemotongan antrean bicara (*barge-in* `interruptAudio`), dan langganan frame video (`onVideoFrame` + `i420ToBmp`).
 
+> **Keterbatasan versi stabil:** di versi ini, `onAudioFrame()` dan `onVideoFrame()` tidak menerima frame di **konferensi E2E**, sehingga `onVoiceActivity()` dan Gemini Live tidak bisa mendengar peserta konferensi. Mengirim lewat `pushAudioFrame()` berfungsi. Untuk menerima frame konferensi, gunakan [branch beta](https://github.com/kotakbiasa/tgcalls-js/tree/beta).
+
 ---
 
 ## 1. Integrasi Langsung Gemini Live (`connectGeminiLive`)
@@ -46,6 +48,7 @@ await gemini.close();
 2. **Suara Balasan AI (`24 kHz → 48 kHz`):** Menerima chunk `audio/pcm;rate=24000` dari Gemini, me-resample ke `48000 Hz`, memotongnya menjadi frame 10 ms, dan memasukkannya ke antrean `paced` menuju `ntgcalls`.
 3. **Barge-In Instan:** Saat peserta menyela pembicaraan Gemini (`serverContent.interrupted: true`), otomatis memanggil `tg.interruptAudio(chat)` untuk membuang sisa suara yang belum terputar.
 4. **Penglihatan Multimodal (`videoFrameIntervalMs`):** Mengubah frame video I420 dari kamera/screen share peserta menjadi BMP RGB 24-bit lewat `i420ToBmp()` dan mengirimkannya ke Gemini Live.
+5. **Sesi Tertutup:** Saat server menutup WebSocket, `onError` dipanggil, `isReady` menjadi `false`, dan pendengar frame dilepas. Panggil `connectGeminiLive()` lagi untuk menyambung ulang.
 
 ---
 
@@ -85,6 +88,10 @@ await tg.pushAudioFrame('@grupku', ttsPcm24kBuffer, {
 // Potong antrean suara TTS kapan saja secara manual
 await tg.interruptAudio('@grupku');
 ```
+
+`speechEnd` juga muncul saat frame pembicara berhenti, misalnya setelah ia mute atau keluar: 300 ms (atau `silenceFrames` × 10 ms, jika lebih lama) setelah frame terakhir.
+
+`onAudioFrame()`, `onVideoFrame()`, dan `enableSpeakerOutput()` bisa aktif bersamaan di panggilan grup. Perekaman gabungan mengambil alih audio dan video masuk, jadi ketiganya tidak menerima apa pun sampai perekaman berhenti, lalu aktif lagi.
 
 ---
 

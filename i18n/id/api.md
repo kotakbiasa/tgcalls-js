@@ -92,7 +92,7 @@ new TgCallsClient(options: TgCallsOptions)
 
 #### Panggilan P2P, Perekaman, RTMP, Konferensi E2E & Persistensi
 - **P2P:** `getCallDenialReason(user, opts?)`, `canRequestCall(user, opts?)`, `listenCalls(opts)`, `callUser(user, opts?)`, `stopListeningCalls()`, `activeCallPeers()`, `getEmojiFingerprint(chat | handle)`
-- **Perekaman:** `startRecording(chat, path | { dir, video? }, opts?)`, `stopRecording(chat)`, `getRecording(chat)`, `isRecording(chat)`
+- **Perekaman:** `startRecording(chat, path | { dir, video? }, opts?)`, `stopRecording(chat)` (selesai setelah file lengkap), `getRecording(chat)`, `isRecording(chat)`
 - **RTMP & Siaran:** `getStreamRtmpUrl(chat)`, `joinRtmp(chat, url, key, opts?)`, `joinStreamMode(chat, opts?)`
 - **Konferensi E2E:** `createConference(opts?)`, `joinConference(ref, opts?)`, `exportConferenceInvite(handle)`, `inviteConferenceParticipants(handle, users, opts?)`, `sendConferenceMessage(handle, msg)`, `getConferenceCapabilities()`, `activeConferences()`, `leaveConference(handle)`
 - **Persistensi:** `flushState()`, `resumeFromState(opts?)`

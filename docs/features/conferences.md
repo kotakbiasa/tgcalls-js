@@ -10,7 +10,7 @@ Because `ntgcalls` evolves independently, `tgcalls-js` inspects the loaded nativ
 
 | Capability | `ntgcalls@3.0.7` | `ntgcalls >= 4.0.0-alpha03` | Notes |
 |---|---|---|---|
-| `coreLifecycle` (create, join, invite, subchains, audio/video, emoji fingerprint) | ✅ Supported | ✅ Supported | Verified live with 2 accounts |
+| `coreLifecycle` (create, join, invite, subchains, sending audio/video, emoji fingerprint) | ✅ Supported | ✅ Supported | Verified live with 2 accounts |
 | `applicationEncryption` (`sendConferenceMessage` / `conferenceMessage`) | ❌ Throws `UnsupportedNativeCapabilityError` | ✅ Auto-enabled | Uses native `encryptMessage` / `decryptMessage` |
 | `removeParticipants` (`removeConferenceParticipants`) | ❌ Throws `UnsupportedNativeCapabilityError` | ❌ Upstream pending | Never falls back to insecure ops |
 | `rekey` (`rekeyConference`) | ❌ Throws `UnsupportedNativeCapabilityError` | ❌ Upstream pending | Never synthesizes JS keys |

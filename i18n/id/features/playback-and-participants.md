@@ -14,7 +14,7 @@
 | `removeQueueTrack` | `(chat, index) => Promise<AudioSource \| null>` | Menghapus dan mengembalikan lagu pada posisi `index` (berbasis 0) |
 | `moveQueueTrack` | `(chat, from, to) => Promise<boolean>` | Memindahkan urutan lagu di dalam antrean dari `from` ke `to` |
 | `shuffleQueue` | `(chat) => Promise<AudioSource[]>` | Mengacak urutan antrean lagu (Fisher-Yates) |
-| `skip` | `(chat) => Promise<void>` | Melompat ke lagu berikutnya di antrean (atau lagu hold). Menjeda pemutaran jika antrean kosong |
+| `skip` | `(chat) => Promise<void>` | Melompat ke lagu berikutnya di antrean (atau lagu hold). Menjeda pemutaran jika antrean kosong: lagu berikutnya yang ditambahkan langsung diputar, dan `resume()` melanjutkan lagu yang dilewati. Dengan loop `'all'`, lagu yang dilewati pindah ke akhir antrean |
 | `playOnHold` | `(chat, source \| null) => Promise<void>` | Memutar lagu latar berulang kali setiap kali antrean kosong (`null` untuk menghapus) |
 | `clearQueue` | `(chat) => Promise<void>` | Mengosongkan antrean dan lagu hold (lagu yang sedang berjalan tetap diputar) |
 | `getCurrent` | `(chat) => AudioSource \| null` | Mengecek lagu yang sedang diputar secara sinkron |
@@ -28,11 +28,13 @@ await tg.shuffleQueue('@grupku');
 await tg.playOnHold('@grupku', { kind: 'file', path: './lofi-hold.mp3' });
 ```
 
+Lagu antrean yang gagal diputar dicatat di log lalu dilewati. Lagu loop atau hold yang selesai dalam waktu kurang dari satu detik diulang paling cepat sekali per detik. Pemanggilan `play()`, `enqueue()`, `playNext()`, dan `skip()` yang bersamaan dijalankan sesuai urutan panggilannya.
+
 ---
 
 ## Kontrol Pemutaran (`seek`, `setVolume`, `setSpeed`, `setLoop`)
 
-Semua kontrol bekerja pada sumber `file` dan `url`, diterapkan langsung dari posisi detik saat ini (`time()`), serta mempertahankan kanal video kamera/presentasi yang sedang aktif:
+Semua kontrol bekerja pada sumber `file` dan `url`, diterapkan dari posisi lagu saat ini, serta mempertahankan kanal video kamera/presentasi yang sedang aktif:
 
 ```ts
 await tg.seek('@grupku', 45);        // loncat ke detik 45
@@ -43,6 +45,8 @@ await tg.setLoop('@grupku', 'all');  // 'off' | 'one' | 'all'
 console.log(tg.getPlaybackControls('@grupku'));
 // { volume: 140, speed: 1.25, loop: 'all', filter: 'off' }
 ```
+
+Lagu yang sedang di-pause tetap di-pause setelah volume, kecepatan, atau filter diubah. `mute()` dan `unmute()` juga mengubah statusmu di Telegram, dan menerima `ConferenceHandle`.
 
 ---
 

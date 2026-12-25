@@ -4,7 +4,7 @@
 
 | Mode | Call Type | Output | Attribution | Validation |
 |---|---|---|---|---|
-| **Mixed audio** (`startRecording(chat, path)`) | Group call | Single `.wav`/`.mp3`/`.opus` file | All speakers mixed together | Best-effort `ffmpeg` pipe |
+| **Mixed audio** (`startRecording(chat, path)`) | Group call | Single `.wav`/`.mp3`/`.opus` file | All speakers mixed together | File complete when `stopRecording()` resolves; `recordingError` if `ffmpeg` fails |
 | **Per-participant folder** (`startRecording(chat, { dir, video })`) | Group call (RTC / STREAM) | Separate `.wav` (mic) + `.mp4` (camera/screen) per speaker + `manifest.json` | Full peer ID + SSRC + device | Drained + `ffprobe`-validated (`status: 'saved'`) |
 | **P2P remote recording** (`listenCalls` / `callUser` `record`) | 1-on-1 P2P call | Remote audio or muxed H.264/AAC `.mp4`/`.mkv` | Remote peer user ID | `recordingStopped` status |
 
@@ -31,6 +31,10 @@ console.log('Saved to:', filePath);
 ```
 
 > **Note:** Mixed recording requires an active call (`join` or `joinIdle`). Only one recording can be active per chat — calling `startRecording()` again stops the previous recording first.
+
+`stopRecording()` resolves once `ffmpeg` has completed the file, so you can read it right away. If `ffmpeg` fails, for example because it does not know the extension, `recordingError` is emitted.
+
+> **Windows:** `ntgcalls` 3.x ends `ffmpeg` abruptly there, so the last part of a mixed or P2P recording can be missing.
 
 ---
 

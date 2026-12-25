@@ -160,7 +160,7 @@ the container is inferred from the extension (`.wav`, `.mp3`, `.opus`, …).
 `RecordOptions`: `sampleRate` (default 48000), `channels` (default 1 mono).
 
 Requires an active call. One recording per chat; calling `startRecording` again
-replaces it. For a string target, `stopRecording` closes the native mixed-audio writer; this legacy path does not attest encoder success. Folder recording uses owned writers and validation before reporting `saved`. Leaving the call also stops recording; see [folder recording](roadmap-api.md#participant-folder-recording).
+replaces it. For a string target, `stopRecording` resolves once ffmpeg has completed the file and emits `recordingError` if it failed. Folder recording uses owned writers and validation before reporting `saved`. Leaving the call also stops recording; see [folder recording](roadmap-api.md#participant-folder-recording).
 
 #### P2P calls (incoming)
 

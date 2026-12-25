@@ -24,6 +24,25 @@ brew install ffmpeg yt-dlp         # macOS
 npm install --allow-git=all github:kotakbiasa/tgcalls-js#v0.4.0
 ```
 
+### Stabil dan beta
+
+| | Branch | `ntgcalls` | Untuk |
+|---|---|---|---|
+| **Stabil** | [`main`](https://github.com/kotakbiasa/tgcalls-js/tree/main) | `3.0.7` | Produksi |
+| **Beta** | [`beta`](https://github.com/kotakbiasa/tgcalls-js/tree/beta) | `4.0.0-rc04` (kandidat rilis) | Mencoba fitur `ntgcalls` 4.x |
+
+```bash
+# Kode stabil terbaru, termasuk perbaikan setelah v0.4.0
+npm install --allow-git=all github:kotakbiasa/tgcalls-js#main
+
+# Beta
+npm install --allow-git=all github:kotakbiasa/tgcalls-js#beta
+```
+
+Isi branch berubah setiap ada push. Agar hasil instalasi selalu sama, pakai tag atau commit tertentu (`#<commit-sha>`).
+
+Hanya ada di beta: merekam ke format umum dan memutar file lokal tanpa ffmpeg, `onAudioFrame()` / `onVideoFrame()` di konferensi E2E, pesan terenkripsi di konferensi, dan mengeluarkan peserta konferensi.
+
 Pasang juga salah satu client MTProto pilihanmu:
 
 ```bash

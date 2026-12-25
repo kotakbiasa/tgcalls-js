@@ -44,9 +44,28 @@ Built on [`ntgcalls`](https://www.npmjs.com/package/ntgcalls) (native C++ WebRTC
 ## Install
 
 ```bash
-# Pin a release tag (npm 12+ requires --allow-git for GitHub dependencies)
+# Pin the stable release tag (npm 12+ requires --allow-git for GitHub dependencies)
 npm install --allow-git=all github:kotakbiasa/tgcalls-js#v0.4.0
 ```
+
+### Stable and beta
+
+| | Branch | `ntgcalls` | Use it for |
+|---|---|---|---|
+| **Stable** | [`main`](https://github.com/kotakbiasa/tgcalls-js/tree/main) | `3.0.7` | Production |
+| **Beta** | [`beta`](https://github.com/kotakbiasa/tgcalls-js/tree/beta) | `4.0.0-rc04` (release candidate) | Trying `ntgcalls` 4.x features |
+
+```bash
+# Newest stable code, including fixes made after v0.4.0
+npm install --allow-git=all github:kotakbiasa/tgcalls-js#main
+
+# Beta
+npm install --allow-git=all github:kotakbiasa/tgcalls-js#beta
+```
+
+A branch moves with every push. For a reproducible install, pin the tag or a commit (`#<commit-sha>`).
+
+Only in beta: recording to common formats and playing local files without ffmpeg, `onAudioFrame()` / `onVideoFrame()` in E2E conferences, encrypted conference messages, and removing conference participants.
 
 **Requirements:** Node.js ≥ 18, a Telegram **user account** session (bots cannot join voice chats), and `ffmpeg` / `ffprobe` on `PATH` (optional if you only use `{ kind: 'external' }` frames; `yt-dlp` only for `joinYouTube()`).
 
@@ -153,6 +172,25 @@ brew install ffmpeg yt-dlp         # macOS
 ```bash
 npm install --allow-git=all github:kotakbiasa/tgcalls-js#v0.4.0
 ```
+
+### Stable and beta
+
+| | Branch | `ntgcalls` | Use it for |
+|---|---|---|---|
+| **Stable** | [`main`](https://github.com/kotakbiasa/tgcalls-js/tree/main) | `3.0.7` | Production |
+| **Beta** | [`beta`](https://github.com/kotakbiasa/tgcalls-js/tree/beta) | `4.0.0-rc04` (release candidate) | Trying `ntgcalls` 4.x features |
+
+```bash
+# Newest stable code, including fixes made after v0.4.0
+npm install --allow-git=all github:kotakbiasa/tgcalls-js#main
+
+# Beta
+npm install --allow-git=all github:kotakbiasa/tgcalls-js#beta
+```
+
+A branch moves with every push. For a reproducible install, pin the tag or a commit (`#<commit-sha>`).
+
+Only in beta: recording to common formats and playing local files without ffmpeg, `onAudioFrame()` / `onVideoFrame()` in E2E conferences, encrypted conference messages, and removing conference participants.
 
 npm 12+ blocks git dependencies by default (`EALLOWGIT`); `--allow-git=all`
 opts in for this install.
@@ -298,6 +336,8 @@ await tg.joinIdle(chatId, { autoLeave: false });
 - On UDP-blocked hosts, a regular RTC join gets ICE-timeout-kicked after ~25s. With
   `allowCreate: true`, `joinIdle()` creates a missing call in **RTMP-stream** mode and
   joins muted; an existing call is not converted.
+- The first track you start (`play()`, `enqueue()`, `setSource()`) unmutes the call. Pass
+  `muted: true` or call `mute()` to stay muted.
 
 ## Queue / swapping tracks
 
@@ -319,7 +359,8 @@ await tg.clearQueue(chatId);           // empty queue + hold
 ```
 
 The call stays open while tracks are queued; it only auto-leaves when the queue
-**and** hold are empty. `skip()` with nothing queued pauses playback (call stays).
+**and** hold are empty. `skip()` with nothing queued pauses playback (call stays);
+the next track you add starts at once, and `resume()` continues the skipped one.
 
 For manual control, `setSource()` swaps the audio without leaving and keeps the
 video channel intact:
@@ -350,7 +391,8 @@ tg.isRecording(chatId);                               // false now
 ntgcalls mixes all remote speakers natively and pipes PCM to ffmpeg, which encodes
 to the path (container from the extension). Options: `{ sampleRate: 48000, channels: 1 }`.
 One recording per chat; starting again replaces it. Leaving the call stops it too.
-After `stopRecording`, give ffmpeg a moment to finalize before reading the file.
+`stopRecording` resolves once ffmpeg has completed the file. If ffmpeg fails, `recordingError` is emitted.
+On Windows, `ntgcalls` 3.x can still cut off the end of a recording.
 
 ## P2P calls (incoming)
 
@@ -422,9 +464,10 @@ namespace per client to avoid ambiguous TL auto-detection. mtcute needs no `Api`
 
 - `leave(chat)` stops the native call and sends `LeaveGroupCall` (best-effort both).
 - A failed `join()` cleans up the native call and leaves any zombie participant.
-- On native `CLOSED`/`FAILED`, the library leaves via MTProto **before** notifying
+- On native `CLOSED`/`FAILED`/`TIMEOUT`, the library leaves via MTProto **before** notifying
   listeners, so you can safely destroy the MTProto client from the callback.
-- `await tg.dispose()` before disposing the MTProto client; avoid `process.exit()`
+- `await tg.dispose()` before disposing the MTProto client. If one step fails, everything else is still
+  cleaned up and the error is thrown at the end; avoid `process.exit()`
   immediately after native use (WebRTC teardown can abort).
 
 ## Typed errors
@@ -523,8 +566,8 @@ getLoop(chat: ChatRef): LoopMode                                  // sync
 getPlaybackControls(chat: ChatRef): PlaybackControls              // sync: { volume, speed, loop, filter }
 pause(chat: ChatRef): Promise<boolean>
 resume(chat: ChatRef): Promise<boolean>
-mute(chat: ChatRef): Promise<boolean>
-unmute(chat: ChatRef): Promise<boolean>
+mute(chat: ChatRef | ConferenceHandle): Promise<boolean>          // also shown in Telegram
+unmute(chat: ChatRef | ConferenceHandle): Promise<boolean>
 time(chat: ChatRef): Promise<number>                              // seconds streamed
 ```
 
@@ -579,7 +622,9 @@ getQueue(chat: ChatRef): AudioSource[]                       // sync; copy
 - `enqueue` / `then` — queue a track after the current one. Joins if no call is
   active; starts immediately if the call is idle; otherwise appends to the queue.
 - `skip` — jump to the next queued track (or the hold track). With nothing queued,
-  pauses playback (the call stays open).
+  pauses playback (the call stays open); a new track then starts at once, and
+  `resume()` continues the skipped one. With loop `'all'`, the skipped track moves
+  to the end of the queue.
 - `playOnHold` — set a track looped while the queue is empty (hold music); `null` clears it.
 - `clearQueue` — empty the queue and clear the hold track (current track keeps playing).
 - `getCurrent` / `getQueue` — inspect the playing track and queued tracks (sync;
@@ -605,7 +650,7 @@ the container is inferred from the extension (`.wav`, `.mp3`, `.opus`, …).
 `RecordOptions`: `sampleRate` (default 48000), `channels` (default 1 mono).
 
 Requires an active call. One recording per chat; calling `startRecording` again
-replaces it. For a string target, `stopRecording` closes the native mixed-audio writer; this legacy path does not attest encoder success. Folder recording uses owned writers and validation before reporting `saved`. Leaving the call also stops recording; see [folder recording](roadmap-api.md#participant-folder-recording).
+replaces it. For a string target, `stopRecording` resolves once ffmpeg has completed the file and emits `recordingError` if it failed. Folder recording uses owned writers and validation before reporting `saved`. Leaving the call also stops recording; see [folder recording](roadmap-api.md#participant-folder-recording).
 
 #### P2P calls (incoming)
 
@@ -1414,7 +1459,7 @@ Fix: `npm install @ntgcalls/linux-x64@3.0.7 --no-save` (match the `ntgcalls` ver
 - mtcute TL `Long` (low/high) objects must be preserved by reference — do not convert to
   bigint. GramJS/teleproto use plain bigint.
 - `ConnectionState` is numeric (CONNECTING=1, CONNECTED=2, FAILED=4, TIMEOUT=8, CLOSED=16).
-- On native CLOSED/FAILED, leave via MTProto BEFORE notifying listeners.
+- On native CLOSED/FAILED/TIMEOUT, leave via MTProto BEFORE notifying listeners.
 
 ## Conventions
 
@@ -1438,6 +1483,23 @@ Version in `package.json` + a `CHANGELOG.md` entry. Tag `vX.Y.Z` and
 <!-- ===== CHANGELOG.md ===== -->
 
 # Changelog
+
+## Unreleased
+
+- **Fix truncated or empty recordings:** `ntgcalls` 3.x kills ffmpeg when a recording stops, so the last buffered part was lost and short files stayed at 0 bytes. ffmpeg now completes the file, and `stopRecording()` returns when it is ready; if ffmpeg fails, `recordingError` is emitted. Also applies to P2P recordings. Not available on Windows.
+- **`dispose()` always finishes:** a failing step, such as a conference that cannot be left, no longer keeps group calls connected and update handlers installed. The error is thrown after everything else is cleaned up.
+- **Gemini Live reports a closed session:** when the server closes the WebSocket, `onError` is called, `isReady` becomes `false` and the call's frame listeners are removed.
+- **Frame subscriptions in group calls no longer replace each other:** `onAudioFrame()`, `onVideoFrame()` and `enableSpeakerOutput()` share one playback description, which returns after a recording stops. `onAudioFrame()` and `onVideoFrame()` keep working after a stream viewer rejoins.
+- **`enableSpeakerOutput()` is rejected during a group call recording** instead of silently ending it.
+- **`speechEnd` when frames stop:** `onVoiceActivity()` ends the speech 300 ms (or `silenceFrames` × 10 ms, if longer) after the last frame of a speaker who mutes or leaves.
+- **Playback position survives repeated changes:** `setVolume()`, `setSpeed()` and `setAudioFilter()` continue from the real position in the track. They used the time since the last source change, so a second change or one after `seek()` jumped back. A paused track now stays paused.
+- **Queue fixes:** after `skip()` with nothing queued, the next track starts at once and `resume()` continues the skipped one; `skip()` keeps the track in a loop `'all'` rotation; a queued track that fails to start is logged and skipped instead of stopping the queue; concurrent `play()`/`enqueue()`/`playNext()`/`skip()` calls run in order, so none is lost while joining.
+- **Source switches keep their order:** overlapping `setSource()` calls in one chat now run one after another.
+- **No tight repeat loop:** a looped or hold track that ends within a second restarts at most once per second.
+- **Fix audio leaking from a muted join:** `muted: true` now silences the call. `ntgcalls` ignored a mute made before the connection, so conferences kept sending audio; group calls used the same order.
+- **Mute status reaches Telegram:** `mute()` and `unmute()` also update our participant with `phone.editGroupCallParticipant`, and both accept a `ConferenceHandle`. If Telegram refuses, the local change stays and the refusal is logged.
+- **First track after `joinIdle()` is audible:** the automatic mute of `joinIdle()` ends when a source starts. An explicit `muted: true` or `mute()` is kept.
+- **Clean up on `ConnectionState.TIMEOUT`:** group calls, conferences and P2P calls now treat a native timeout like `FAILED`; previously the call stayed registered and `LeaveGroupCall` was never sent.
 
 ## 0.4.0 (2026-11-24)
 

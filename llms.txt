@@ -5,9 +5,10 @@
 Key facts:
 - A user-account session is required; bots cannot join calls.
 - File/URL container sources, video muxing and RTMP publication need ffmpeg. Video metadata and folder validation need ffprobe. `{ kind: 'external' }` PCM sources and caller-owned shell producers need no ffmpeg.
-- Stable install: `npm install --allow-git=all github:kotakbiasa/tgcalls-js#v0.4.0`. Distribution uses git tags.
+- Stable install: `npm install --allow-git=all github:kotakbiasa/tgcalls-js#v0.4.0`. Distribution uses git tags. Branch `main` is stable (ntgcalls 3.0.7) with fixes made after v0.4.0; branch `beta` uses ntgcalls 4.0.0-rc04.
 - Native dependency is pinned to ntgcalls 3.0.7; byte inputs require plain JS arrays at its NAPI boundary.
 - ConnectionState runtime values: CONNECTING=1, CONNECTED=2, FAILED=4, TIMEOUT=8, CLOSED=16.
+- `onAudioFrame` / `onVideoFrame` receive nothing in E2E conferences on this branch; use `beta` for that.
 - Conference E2E create/invite/join/audio/emoji are live-verified; `sendConferenceMessage` / `conferenceMessage` activate automatically on `ntgcalls >= 4.0.0-alpha03` and reject with `UnsupportedNativeCapabilityError` on `3.0.7`. Removal/rekey remains upstream-blocked.
 - `npm test` discovers each `test/*.ts` entrypoint in a separate process; build `dist` before running `npm run smoke`.
 
