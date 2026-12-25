@@ -146,10 +146,8 @@ The DH key exchange and WebRTC engine run in ntgcalls; tgcalls-js orchestrates t
 MTProto signaling (`phone.acceptCall`, signaling relay, teardown on hangup).
 Requires a GramJS/teleproto or mtcute client. `autoAccept` defaults to true; `onIncoming` can
 reject specific callers. `callUser()` places outgoing calls after `listenCalls()` is configured.
-The package also exposes a native conference core (experimental): create/join E2E
-conferences, verify the 4-emoji fingerprint, send encrypted in-call messages, and remove
-participants with implicit chain rekey on `ntgcalls >= 4.0.0-rc02`. See
-[Roadmap APIs](roadmap-api.md) and [E2E Conferences](features/conferences.md).
+The roadmap branch also exposes an experimental native conference core with explicit
+security limits; see [Roadmap APIs](roadmap-api.md).
 
 ## Events
 

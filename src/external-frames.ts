@@ -3,7 +3,7 @@
  * and live media pipelines on top of ntgcalls MediaSource.EXTERNAL.
  */
 
-import { Codec, StreamDevice, type Frame, type FrameData, type NTgCalls } from 'ntgcalls';
+import { StreamDevice, type Frame, type FrameData, type NTgCalls } from 'ntgcalls';
 import { TgCallsError } from './errors.js';
 import { normalizeSsrc, type PeerIdentity } from './participants.js';
 
@@ -349,8 +349,6 @@ export class PacedAudioQueue {
         rotation: 0 as never,
         width: 0,
         height: 0,
-        codec: Codec.PCM,
-        keyframe: false,
       };
       try {
         await this.native.sendExternalFrame(
@@ -445,8 +443,6 @@ export async function pushExternalAudioFrame(
       rotation: 0 as never,
       width: 0,
       height: 0,
-      codec: Codec.PCM,
-      keyframe: false,
     };
     await native.sendExternalFrame(nativeId, device, Array.from(targetPcm) as unknown as Buffer, fd);
     return;
@@ -460,8 +456,6 @@ export async function pushExternalAudioFrame(
       rotation: 0 as never,
       width: 0,
       height: 0,
-      codec: Codec.PCM,
-      keyframe: false,
     };
     await native.sendExternalFrame(nativeId, device, Array.from(chunk) as unknown as Buffer, fd);
     frameIndex++;
@@ -496,8 +490,6 @@ export async function pushExternalVideoFrame(
     rotation: rotation as never,
     width,
     height,
-    codec: Codec.I420,
-    keyframe: true,
   };
   await native.sendExternalFrame(nativeId, device, Array.from(i420) as unknown as Buffer, fd);
 }

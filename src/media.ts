@@ -7,7 +7,7 @@ import { spawn } from 'child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { MediaDependencyError, TgCallsError } from './errors.js';
-import { Format, MediaSource, NTgCalls, type DeviceInfo, type MediaDevices } from 'ntgcalls';
+import { MediaSource, NTgCalls, type DeviceInfo, type MediaDevices } from 'ntgcalls';
 import type { AudioFilterPreset, AudioSource, PlaybackFilterOptions, TgCallsOptions, VideoOptions } from './types.js';
 
 /**
@@ -188,7 +188,6 @@ export function audioDescription(source: AudioSource, opts: TgCallsOptions, play
     sampleRate: 48000,
     channelCount: 2,
     keepOpen: false,
-    format: Format.PCM,
   };
 }
 
@@ -214,7 +213,6 @@ export function recordingDescription(
     sampleRate,
     channelCount: channels,
     keepOpen: false,
-    format: Format.PCM,
   };
 }
 
@@ -350,7 +348,6 @@ export function videoDescription(
     height,
     fps,
     keepOpen: false,
-    format: Format.I420,
   };
 }
 

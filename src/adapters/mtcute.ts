@@ -821,23 +821,6 @@ export class MtcuteAdapter implements MTProtoAdapter {
     await this.leaveGroupCall(this.toInputGroupCall(call), source | 0);
   }
 
-  async deleteConferenceParticipants(
-    call: unknown,
-    options: { onlyLeft: boolean; kick: boolean; ids: bigint[]; block: Buffer; signal?: AbortSignal },
-  ): Promise<unknown> {
-    return await this.callWithSignal(
-      {
-        _: 'phone.deleteConferenceCallParticipants',
-        call: this.toInputGroupCall(call),
-        ...(options.onlyLeft ? { onlyLeft: true } : {}),
-        ...(options.kick ? { kick: true } : {}),
-        ids: options.ids.map((id) => MtcuteAdapter.longOf(id)),
-        block: Buffer.from(options.block),
-      },
-      options.signal,
-    );
-  }
-
   // --- P2P (1-on-1) calls ------------------------------------------------
   // mtcute uses plain `{ _: 'method', ... }` objects and `Long` instances for
   // 64-bit fields; the tl writer reads `val.low`/`val.high`, so a bigint must
