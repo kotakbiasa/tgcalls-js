@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Fix audio leaking from a muted join:** `muted: true` now silences the call. `ntgcalls` ignored a mute made before the connection, so conferences kept sending audio; group calls used the same order.
+- **Mute status reaches Telegram:** `mute()` and `unmute()` also update our participant with `phone.editGroupCallParticipant`, and both accept a `ConferenceHandle`. If Telegram refuses, the local change stays and the refusal is logged.
+- **First track after `joinIdle()` is audible:** the automatic mute of `joinIdle()` ends when a source starts. An explicit `muted: true` or `mute()` is kept.
 - **Record group calls without ffmpeg:** `startRecording()` writes `.ogg`, `.opus`, `.wav`, `.mp4` and `.m4a` with the `ntgcalls` 4.x encoder at 48 kHz. `.mkv`, `.mka`, `.webm` and `.flac` use it only when ffmpeg is missing, because those files are then written without a duration. Other formats and sample rates still use ffmpeg; `native: false` always does. `.ogg` recordings now contain Opus instead of Vorbis.
 - **Play local files without ffmpeg:** `{ kind: 'file' }` audio is decoded by `ntgcalls` 4.x when it can read the file and no video, seek, volume, speed or filter is requested. Everything else still uses ffmpeg. Set `nativeFilePlayback: false` to always use ffmpeg.
 - **Source switches keep their order:** overlapping `setSource()` calls in one chat now run one after another.

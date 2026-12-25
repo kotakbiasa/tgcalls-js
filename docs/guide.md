@@ -72,6 +72,8 @@ await tg.joinIdle(chatId, { autoLeave: false });
 - On UDP-blocked hosts, a regular RTC join gets ICE-timeout-kicked after ~25s. With
   `allowCreate: true`, `joinIdle()` creates a missing call in **RTMP-stream** mode and
   joins muted; an existing call is not converted.
+- The first track you start (`play()`, `enqueue()`, `setSource()`) unmutes the call. Pass
+  `muted: true` or call `mute()` to stay muted.
 
 ## Queue / swapping tracks
 

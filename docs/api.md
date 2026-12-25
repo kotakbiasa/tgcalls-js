@@ -77,8 +77,8 @@ getLoop(chat: ChatRef): LoopMode                                  // sync
 getPlaybackControls(chat: ChatRef): PlaybackControls              // sync: { volume, speed, loop, filter }
 pause(chat: ChatRef): Promise<boolean>
 resume(chat: ChatRef): Promise<boolean>
-mute(chat: ChatRef): Promise<boolean>
-unmute(chat: ChatRef): Promise<boolean>
+mute(chat: ChatRef | ConferenceHandle): Promise<boolean>          // also shown in Telegram
+unmute(chat: ChatRef | ConferenceHandle): Promise<boolean>
 time(chat: ChatRef): Promise<number>                              // seconds streamed
 ```
 

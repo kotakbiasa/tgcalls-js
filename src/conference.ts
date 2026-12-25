@@ -54,6 +54,8 @@ export interface NativeConferencePort {
   finishSubchainRequest(id: bigint, subchain: number): Promise<void>;
   connect(id: bigint, params: string, isPresentation: boolean): Promise<void>;
   stop(id: bigint): Promise<void>;
+  mute?(id: bigint): Promise<boolean>;
+  unmute?(id: bigint): Promise<boolean>;
   updateAudioSsrcMappings(id: bigint, mappings: { userId: bigint; ssrc: number }[]): Promise<void>;
   addIncomingVideo(id: bigint, userId: bigint, endpoint: string, groups: { semantics: string; ssrcs: number[] }[]): Promise<number>;
   removeIncomingVideo(id: bigint, endpoint: string): Promise<boolean>;
@@ -109,6 +111,8 @@ export class UnsupportedNativeCapabilityError extends TgCallsError {
 }
 interface Session {
   handle: ConferenceHandle; nativeId: bigint; info?: ConferenceInfo; selfUserId: bigint;
+  /** Current mute state; membership recovery rejoins with it. */
+  muted: boolean;
   joined: boolean; nextOffset: [number, number]; source: number; stopped: boolean;
   nativeCreated: boolean; member: boolean; abort: AbortController; options: ConferenceOptions;
   tail: Promise<unknown>; leaving?: Promise<void>; seen: [Map<number, string>, Map<number, string>];
@@ -199,7 +203,7 @@ export class ConferenceController {
     try {
       const join = await this.prepare(s, null);
       const result = await this.rpc(s, (signal) => this.ports.adapter.createConference(join, {
-        join: true, randomId: randomBytes(4).readInt32LE(), muted: options.muted ?? true,
+        join: true, randomId: randomBytes(4).readInt32LE(), muted: s.muted,
         videoStopped: options.videoStopped ?? true, signal,
       }), (late) => this.ports.adapter.leaveConference(late.info.call, s.source));
       await this.completeJoin(s, result);
@@ -233,7 +237,7 @@ export class ConferenceController {
         try {
           const joinCall = s.joinRef ?? info.call;
           const joined = await this.rpc(s, (signal) => this.ports.adapter.joinConference(joinCall, join, {
-            muted: options.muted ?? true, videoStopped: options.videoStopped ?? true, signal,
+            muted: s.muted, videoStopped: options.videoStopped ?? true, signal,
           }), (late) => this.ports.adapter.leaveConference(late.info.call, s.source));
           if (joined.info.id !== info.id) fail('Conference join returned a different call');
           await this.completeJoin(s, joined);
@@ -276,7 +280,7 @@ export class ConferenceController {
     if (this.nativeSessions.has(nativeId)) fail('Conference native handle collision');
     const s: Session = {
       handle: { get nativeId() { return s.nativeId; }, get callId() { return s.info?.id ?? 0n; } },
-      nativeId, selfUserId, joined: false, nextOffset: [-1, -1], source: 0, stopped: false,
+      nativeId, selfUserId, muted: options.muted ?? true, joined: false, nextOffset: [-1, -1], source: 0, stopped: false,
       nativeCreated: false, member: false, abort: new AbortController(), options, tail: Promise.resolve(),
       seen: [new Map(), new Map()],
       participants: new Map(), participantVersion: -1, videos: new Map(),
@@ -331,8 +335,23 @@ export class ConferenceController {
     if (!Number.isInteger(payload.ssrc) || payload.ssrc < -0x80000000 || payload.ssrc > 0xffffffff) fail('Missing native conference SSRC');
     s.source = payload.ssrc | 0;
     if (s.options.prepareCapture) await s.options.prepareCapture(s.nativeId, s.abort.signal);
+    await this.applyMuted(s);
     this.active(s);
     return { payload: join.payload, publicKey: Buffer.from(join.publicKey), block: Buffer.from(join.block) };
+  }
+  private async applyMuted(s: Session): Promise<boolean> {
+    const native = this.ports.native;
+    return await (s.muted ? native.mute?.(s.nativeId) : native.unmute?.(s.nativeId)) ?? false;
+  }
+  /** Mute or unmute our own audio natively. Runs in session order, so a recovery cannot undo it. */
+  async setMuted(handle: ConferenceHandle, muted: boolean): Promise<boolean> {
+    const s = this.session(handle);
+    return this.enqueue(s, () => { this.active(s); s.muted = muted; return this.applyMuted(s); });
+  }
+  /** Input group call reference of an active conference, for MTProto requests. */
+  getCallRef(handle: ConferenceHandle): unknown {
+    const s = this.session(handle); this.active(s);
+    return s.info!.call;
   }
   private async completeJoin(s: Session, result: ConferenceResult): Promise<void> {
     s.info = result.info; s.member = true;
@@ -343,6 +362,8 @@ export class ConferenceController {
     await this.consume(s, result.updates, 'join-response');
     if (!s.joined) fail('Conference join response did not bootstrap both subchains');
     await this.ports.native.connect(s.nativeId, result.connectionParams, false);
+    // ntgcalls keeps sending audio when mute() was only called before connect().
+    if (s.muted) await this.applyMuted(s);
     this.active(s);
     await this.refreshParticipants(s);
     while (s.outbound.length) await this.broadcast(s, s.outbound.shift()!);
