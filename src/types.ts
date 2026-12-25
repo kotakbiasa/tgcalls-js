@@ -240,6 +240,11 @@ export interface RecordOptions {
   sampleRate?: number;
   /** PCM channel count (1 mono, 2 stereo). Default 1. */
   channels?: number;
+  /**
+   * Encode with ntgcalls 4.x instead of ffmpeg when it can write the file (default true):
+   * .ogg/.opus/.wav/.mp4/.m4a at 48 kHz, plus .mkv/.mka/.webm/.flac when ffmpeg is missing.
+   */
+  native?: boolean;
 }
 
 export interface FolderRecordingTarget {

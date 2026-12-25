@@ -154,9 +154,12 @@ isRecording(chat: ChatRef): boolean                    // sync
 ```
 
 Records **incoming** call audio (what other participants say). ntgcalls mixes all
-remote speakers natively and pipes s16le PCM to ffmpeg, which encodes to `path` —
-the container is inferred from the extension (`.wav`, `.mp3`, `.opus`, …).
-`RecordOptions`: `sampleRate` (default 48000), `channels` (default 1 mono).
+remote speakers and the container is inferred from the extension (`.wav`, `.mp3`, `.opus`, …).
+At 48 kHz, `.ogg`, `.opus`, `.wav`, `.mp4` and `.m4a` are encoded by ntgcalls itself.
+`.mkv`, `.mka`, `.webm` and `.flac` are too when ffmpeg is missing, but without a duration
+in the file. Everything else, such as `.mp3`, is piped to ffmpeg as s16le PCM.
+`RecordOptions`: `sampleRate` (default 48000), `channels` (default 1 mono), `native`
+(default true; `false` always uses ffmpeg).
 
 Requires an active call. One recording per chat; calling `startRecording` again
 replaces it. For a string target, `stopRecording` closes the native mixed-audio writer; this legacy path does not attest encoder success. Folder recording uses owned writers and validation before reporting `saved`. Leaving the call also stops recording; see [folder recording](roadmap-api.md#participant-folder-recording).

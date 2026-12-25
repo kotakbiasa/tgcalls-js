@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Record group calls without ffmpeg:** `startRecording()` writes `.ogg`, `.opus`, `.wav`, `.mp4` and `.m4a` with the `ntgcalls` 4.x encoder at 48 kHz. `.mkv`, `.mka`, `.webm` and `.flac` use it only when ffmpeg is missing, because those files are then written without a duration. Other formats and sample rates still use ffmpeg; `native: false` always does. `.ogg` recordings now contain Opus instead of Vorbis.
 - **Play local files without ffmpeg:** `{ kind: 'file' }` audio is decoded by `ntgcalls` 4.x when it can read the file and no video, seek, volume, speed or filter is requested. Everything else still uses ffmpeg. Set `nativeFilePlayback: false` to always use ffmpeg.
 - **Source switches keep their order:** overlapping `setSource()` calls in one chat now run one after another.
 - **Clean up on `ConnectionState.TIMEOUT`:** group calls, conferences and P2P calls now treat a native timeout like `FAILED`; previously the call stayed registered and `LeaveGroupCall` was never sent.

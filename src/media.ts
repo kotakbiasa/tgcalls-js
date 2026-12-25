@@ -271,6 +271,38 @@ export function recordingDescription(
   };
 }
 
+/** Containers ntgcalls 4.x finalizes completely, duration included. */
+const NATIVE_RECORDING_FORMATS: Record<string, Format> = {
+  '.ogg': Format.OGG, '.opus': Format.OGG, '.wav': Format.WAV, '.mp4': Format.MP4, '.m4a': Format.MP4,
+};
+/** Playable, but written without a duration: only used when ffmpeg is unavailable. */
+const NATIVE_RECORDING_FALLBACK_FORMATS: Record<string, Format> = {
+  '.mkv': Format.MATROSKA, '.mka': Format.MATROSKA, '.webm': Format.WEBM, '.flac': Format.FLAC,
+};
+
+/**
+ * Describe a recording written by ntgcalls itself, or return undefined when ffmpeg is needed.
+ * The caller must clear the previous PLAYBACK sink first: switching directly from an
+ * EXTERNAL or SHELL sink to a FILE one records silence.
+ */
+export function nativeRecordingDescription(
+  file: string,
+  sampleRate = 48000,
+  channels = 1,
+  ffmpegPath = 'ffmpeg',
+): AudioDescription | undefined {
+  if (sampleRate !== 48000 || (channels !== 1 && channels !== 2)) {return undefined;}
+  const extension = path.extname(file).toLowerCase();
+  let format: Format | undefined = NATIVE_RECORDING_FORMATS[extension];
+  if (format === undefined && NATIVE_RECORDING_FALLBACK_FORMATS[extension] !== undefined) {
+    try { requireMediaExecutable(ffmpegPath, 'ffmpeg'); }
+    catch { format = NATIVE_RECORDING_FALLBACK_FORMATS[extension]; }
+  }
+  // ntgcalls 3.x has no container formats, so the lookups above are undefined there.
+  if (format === undefined) {return undefined;}
+  return { mediaSource: MediaSource.FILE, input: file, sampleRate, channelCount: channels, keepOpen: false, format };
+}
+
 /**
  * Probe a video file or direct URL to extract original dimensions and frame rate,
  * calculating proportional target dimensions (even integers for YUV420p).

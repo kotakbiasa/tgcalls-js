@@ -59,6 +59,7 @@ import {
   playbackAudioDescription,
   deviceVideoDescription,
   videoDescription,
+  nativeRecordingDescription,
   recordingDescription,
   requireMediaExecutable,
   resolveAudioFilterExpression,
@@ -1496,8 +1497,9 @@ export class TgCallsClient {
 
   /**
    * Record incoming call audio to `path` (container inferred from the extension,
-   * e.g. .wav / .mp3 / .opus). ntgcalls mixes all remote speakers and pipes PCM
-   * to ffmpeg, which encodes the file. Requires an active call. One recording
+   * e.g. .wav / .mp3 / .opus). ntgcalls mixes all remote speakers and encodes the
+   * file itself where it can; other formats go through ffmpeg (see
+   * `RecordOptions.native`). Requires an active call. One recording
    * per chat; calling again replaces it. Stop with stopRecording().
    */
   async startRecording(chat: ChatRef, target: string | FolderRecordingTarget, options: RecordOptions = {}): Promise<RecordingInfo> {
@@ -1537,8 +1539,12 @@ export class TgCallsClient {
         return info;
       }
       const sampleRate = options.sampleRate ?? 48000, channels = options.channels ?? 1;
-      const microphone = recordingDescription(target, sampleRate, channels, this.opts.ffmpegPath ?? 'ffmpeg');
+      const ffmpegPath = this.opts.ffmpegPath ?? 'ffmpeg';
+      const nativeMicrophone = options.native === false ? undefined : nativeRecordingDescription(target, sampleRate, channels, ffmpegPath);
+      const microphone = nativeMicrophone ?? recordingDescription(target, sampleRate, channels, ffmpegPath);
       await this.stopRecordingInner(id);
+      // Without this, a native file sink that replaces a frame or shell sink records silence.
+      if (nativeMicrophone) {await this.ntg.setStreamSources(this.nativeGroupId(id), StreamMode.PLAYBACK, {});}
       await this.ntg.setStreamSources(this.nativeGroupId(id), StreamMode.PLAYBACK, { microphone });
       const info: RecordingInfo = { path: target, mode: 'mixed', sampleRate, channels, startedAt: Date.now() };
       this.recordings.set(id, info);
@@ -1825,6 +1831,14 @@ export class TgCallsClient {
     return { publicId: id, nativeId: this.nativeGroupId(id) };
   }
 
+  /** Set EXTERNAL sinks on a group call unless a recorder owns PLAYBACK, never while one is starting. */
+  private configureGroupSinks(publicId: bigint, nativeId: bigint, sinks: MediaDescription): Promise<void> {
+    return this.recordingOperation(publicId, async () => {
+      if (!this.calls.has(publicId) || this.recordings.has(publicId) || this.folderRecorders.has(publicId)) {return;}
+      await this.ntg.setStreamSources(nativeId, StreamMode.PLAYBACK, sinks);
+    });
+  }
+
   /**
    * Add EXTERNAL sinks to an active conference. Sinks are merged because
    * `setStreamSources` replaces the whole PLAYBACK description, so a video
@@ -1912,8 +1926,8 @@ export class TgCallsClient {
       throw new Error('channels must be 1 or 2');
     }
     // Configure EXTERNAL playback microphone on active group calls if no recorder owns PLAYBACK.
-    if (this.calls.has(publicId) && !this.recordings.has(publicId) && !this.folderRecorders.has(publicId) && !this.viewers.has(publicId)) {
-      await this.ntg.setStreamSources(nativeId, StreamMode.PLAYBACK, {
+    if (this.calls.has(publicId) && !this.viewers.has(publicId)) {
+      await this.configureGroupSinks(publicId, nativeId, {
         microphone: {
           mediaSource: MediaSource.EXTERNAL,
           sampleRate,
@@ -2022,8 +2036,8 @@ export class TgCallsClient {
     const height = options.height ?? 720;
     const fps = options.fps ?? 25;
 
-    if (this.calls.has(publicId) && !this.recordings.has(publicId) && !this.folderRecorders.has(publicId) && !this.viewers.has(publicId)) {
-      const desc: Record<string, unknown> = {
+    if (this.calls.has(publicId) && !this.viewers.has(publicId)) {
+      const desc: MediaDescription = {
         microphone: { mediaSource: MediaSource.EXTERNAL, sampleRate: 48000, channelCount: 1, input: '', keepOpen: true, format: Format.PCM },
       };
       if (targetDevice === 'camera' || targetDevice === 'both') {
@@ -2032,7 +2046,7 @@ export class TgCallsClient {
       if (targetDevice === 'screen' || targetDevice === 'both') {
         desc.screen = { mediaSource: MediaSource.EXTERNAL, width, height, fps, input: '', keepOpen: true, format: Format.I420 };
       }
-      await this.ntg.setStreamSources(nativeId, StreamMode.PLAYBACK, desc);
+      await this.configureGroupSinks(publicId, nativeId, desc);
     } else if (typeof chat === 'object') {
       const video = { mediaSource: MediaSource.EXTERNAL, width, height, fps, input: '', keepOpen: true, format: Format.I420 };
       await this.addConferenceSinks(chat, {

@@ -774,14 +774,15 @@ async function main(): Promise<void> {
     assert.equal(info.channels, 1);
     assert.equal(tgRec.isRecording(chat), true, 'isRecording true after start');
     assert.equal(tgRec.getRecording(chat)?.path, '/tmp/tgcalls-rec-api.wav');
-    const sent = playbackCalls[0]?.microphone;
-    assert.ok(sent?.input?.includes('ffmpeg') && sent.input.includes('/tmp/tgcalls-rec-api.wav'),
-      'PLAYBACK microphone is an ffmpeg shell encoder writing to the path');
+    assert.deepEqual(playbackCalls[0], {}, 'the previous sink is cleared before a native file sink');
+    const sent = playbackCalls[1]?.microphone;
+    assert.equal(sent?.input, '/tmp/tgcalls-rec-api.wav', 'PLAYBACK microphone is written by ntgcalls itself');
     assert.equal(sent?.sampleRate, 48000, 'PLAYBACK sample rate');
     assert.equal(sent?.channelCount, 1, 'PLAYBACK channel count');
 
     await tgRec.startRecording(chat, '/tmp/tgcalls-rec-api2.mp3');
     assert.equal(tgRec.getRecording(chat)?.path, '/tmp/tgcalls-rec-api2.mp3', 'starting again replaces the recording');
+    assert.ok(playbackCalls.at(-1)?.microphone?.input?.includes('ffmpeg'), 'MP3 is encoded by ffmpeg');
 
     const stopped = await tgRec.stopRecording(chat);
     assert.equal(stopped, '/tmp/tgcalls-rec-api2.mp3', 'stopRecording returns the path');
