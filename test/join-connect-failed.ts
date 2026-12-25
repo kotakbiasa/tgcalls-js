@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { ConnectionState } from 'ntgcalls';
 import { TgCallsClient } from '../src/index.js';
 import { NativeEventRouter } from '../src/native-events.js';
 
@@ -28,4 +29,23 @@ await assert.rejects(join, /FAILED/);
 assert.equal(tg.isActive(id), false, 'call not registered');
 assert.ok(log.includes('leave 37'), 'LeaveGroupCall sent on rollback');
 console.log('PASS P1#2 join rolls back on FAILED during connect', log);
+
+// TIMEOUT is terminal as well: during a join it rolls back, afterwards it leaves the call.
+native.connect = async () => { events.state!(id, { state: ConnectionState.TIMEOUT }); };
+await assert.rejects(tg.join(id, A), /TIMEOUT/);
+assert.equal(tg.isActive(id), false);
+native.connect = async () => {};
+for (const state of [ConnectionState.TIMEOUT, ConnectionState.FAILED, ConnectionState.CLOSED]) {
+  await tg.join(id, A);
+  assert.equal(tg.isActive(id), true);
+  log.length = 0;
+  events.state!(id, { state: ConnectionState.CONNECTING });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(tg.isActive(id), true, 'a transient state keeps the call');
+  events.state!(id, { state });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(tg.isActive(id), false, `state ${state} cleans up the call`);
+  assert.ok(log.includes('stop') && log.includes('leave 37'), 'native stop and LeaveGroupCall both ran');
+}
+console.log('PASS TIMEOUT rolls back a join and cleans up an active call');
 await tg.dispose();

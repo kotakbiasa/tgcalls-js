@@ -353,6 +353,7 @@ interface TgCallsEvents {
   broadcastError: (chatId: bigint, error: Error) => void | Promise<void>;
   conferenceMessage: (event: ConferenceMessageEvent) => void | Promise<void>;
   conferenceError: (error: unknown) => void | Promise<void>;
+  conferenceParticipants: (event: ConferenceParticipantsEvent) => void | Promise<void>;
   persistenceError: (error: PersistenceError) => void | Promise<void>;
   remoteSourceChange: (chatId: bigint, source: RemoteSourceInfo) => void | Promise<void>;
 }

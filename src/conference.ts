@@ -4,6 +4,7 @@ import { TgCallsError } from './errors.js';
 export type ConferenceRef = { slug: string } | { inviteMessageId: number }
   | { id: bigint; accessHash: bigint };
 export interface ConferenceHandle { readonly nativeId: bigint; readonly callId: bigint }
+export interface ConferenceParticipantsEvent { handle: ConferenceHandle; callId: bigint; userIds: bigint[] }
 export interface ConferenceInfo {
   /** Original adapter-owned InputGroupCall (including mtcute Long references). */
   call: unknown; id: bigint; accessHash: bigint; conference: boolean; inviteLink?: string;
@@ -95,6 +96,14 @@ export interface ConferenceOptions {
   prepareCapture?: (nativeId: bigint, signal: AbortSignal) => Promise<void>;
 }
 export class ConferenceProtocolError extends TgCallsError {}
+/** Native end-to-end encryption failed; media and messages in this conference can no longer be trusted. */
+export class ConferenceE2eFailureError extends TgCallsError {
+  readonly callId: bigint;
+  constructor(readonly handle: ConferenceHandle) {
+    super(`End-to-end encryption failed in conference ${handle.callId}`);
+    this.callId = handle.callId;
+  }
+}
 export class UnsupportedNativeCapabilityError extends TgCallsError {
   constructor(readonly capability: string) { super(`ntgcalls 3.0.7 does not expose conference ${capability}`); }
 }
@@ -151,6 +160,7 @@ export class ConferenceController {
     releaseNativeId?: (nativeId: bigint) => void;
     rpcTimeoutMs?: number; onError?: (error: unknown) => void;
     onMessage?: (event: ConferenceMessageEvent) => void;
+    onE2eParticipants?: (event: ConferenceParticipantsEvent) => void;
     schedule?: (callback: () => void, delayMs: number) => () => void;
   }) {}
 
@@ -743,6 +753,15 @@ export class ConferenceController {
     };
     this.ports.onMessage?.(event);
     return event;
+  }
+  /** Report native E2E failure. The session is left open so the application decides whether to leave. */
+  onE2eFailure(nativeId: bigint): void {
+    const s = this.nativeSessions.get(nativeId);
+    if (s && !s.stopped) this.ports.onError?.(new ConferenceE2eFailureError(s.handle));
+  }
+  onE2eParticipants(nativeId: bigint, participants: Array<bigint | number>): void {
+    const s = this.nativeSessions.get(nativeId);
+    if (s && !s.stopped) this.ports.onE2eParticipants?.({ handle: s.handle, callId: s.handle.callId, userIds: participants.map((id) => BigInt(id)) });
   }
   async getCryptoHealth(_handle: ConferenceHandle): Promise<never> { throw new UnsupportedNativeCapabilityError('crypto health'); }
   async inviteConferenceParticipants(handle: ConferenceHandle, users: unknown[], options: { video?: boolean } = {}): Promise<void> {
