@@ -14,6 +14,7 @@
  */
 
 import {
+  Format,
   NTgCalls,
   ConnectionState,
   ConnectionMode,
@@ -743,9 +744,9 @@ export class TgCallsClient {
         });
       }
       await this.ntg.setStreamSources(viewer.nativeId, StreamMode.PLAYBACK, {
-        microphone: { mediaSource: MediaSource.EXTERNAL, sampleRate: 48000, channelCount: 1, input: '', keepOpen: true },
-        camera: { mediaSource: MediaSource.EXTERNAL, width: 1280, height: 720, fps: 25, input: '', keepOpen: true },
-        screen: { mediaSource: MediaSource.EXTERNAL, width: 1280, height: 720, fps: 25, input: '', keepOpen: true },
+        microphone: { mediaSource: MediaSource.EXTERNAL, sampleRate: 48000, channelCount: 1, input: '', keepOpen: true, format: Format.PCM },
+        camera: { mediaSource: MediaSource.EXTERNAL, width: 1280, height: 720, fps: 25, input: '', keepOpen: true, format: Format.I420 },
+        screen: { mediaSource: MediaSource.EXTERNAL, width: 1280, height: 720, fps: 25, input: '', keepOpen: true, format: Format.I420 },
       });
       await this.ntg.mute(viewer.nativeId);
       await this.ntg.connect(viewer.nativeId, params, false);
@@ -1867,6 +1868,7 @@ export class TgCallsClient {
           channelCount: channels,
           input: '',
           keepOpen: true,
+          format: Format.PCM,
         },
       });
     }
@@ -1961,13 +1963,13 @@ export class TgCallsClient {
 
     if (this.calls.has(publicId) && !this.recordings.has(publicId) && !this.folderRecorders.has(publicId) && !this.viewers.has(publicId)) {
       const desc: Record<string, unknown> = {
-        microphone: { mediaSource: MediaSource.EXTERNAL, sampleRate: 48000, channelCount: 1, input: '', keepOpen: true },
+        microphone: { mediaSource: MediaSource.EXTERNAL, sampleRate: 48000, channelCount: 1, input: '', keepOpen: true, format: Format.PCM },
       };
       if (targetDevice === 'camera' || targetDevice === 'both') {
-        desc.camera = { mediaSource: MediaSource.EXTERNAL, width, height, fps, input: '', keepOpen: true };
+        desc.camera = { mediaSource: MediaSource.EXTERNAL, width, height, fps, input: '', keepOpen: true, format: Format.I420 };
       }
       if (targetDevice === 'screen' || targetDevice === 'both') {
-        desc.screen = { mediaSource: MediaSource.EXTERNAL, width, height, fps, input: '', keepOpen: true };
+        desc.screen = { mediaSource: MediaSource.EXTERNAL, width, height, fps, input: '', keepOpen: true, format: Format.I420 };
       }
       await this.ntg.setStreamSources(nativeId, StreamMode.PLAYBACK, desc);
     }

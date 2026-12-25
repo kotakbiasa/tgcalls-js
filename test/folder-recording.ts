@@ -5,7 +5,7 @@ import { mkdtemp, readFile, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { MediaSource, StreamDevice, StreamMode } from 'ntgcalls';
+import { Format, MediaSource, StreamDevice, StreamMode } from 'ntgcalls';
 
 const participantsModule = new URL('../src/participants.js', import.meta.url);
 
@@ -149,6 +149,7 @@ test('folder recording configures full EXTERNAL playback and saves isolated PCM 
   assert.equal(media.microphone.mediaSource, MediaSource.EXTERNAL);
   assert.equal(media.camera.mediaSource, MediaSource.EXTERNAL);
   assert.equal(media.screen.mediaSource, MediaSource.EXTERNAL);
+  assert.deepEqual([media.microphone.format, media.camera.format, media.screen.format], [Format.PCM, Format.I420, Format.I420]);
   assert.equal(native.calls[0][2], StreamMode.PLAYBACK);
   for (let i = 0; i < 10; i++) {
     recorder.consumeFrames(handle, StreamMode.PLAYBACK, StreamDevice.MICROPHONE, [{ ssrc: -1n, data: tone(440) }, { ssrc: 2n, data: tone(880) }]);

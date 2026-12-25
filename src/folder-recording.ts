@@ -3,7 +3,7 @@ import type { FileHandle } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { spawn } from 'node:child_process';
 import { performance } from 'node:perf_hooks';
-import { MediaSource, StreamDevice, StreamMode } from 'ntgcalls';
+import { Format, MediaSource, StreamDevice, StreamMode } from 'ntgcalls';
 import type { MediaDescription, SsrcGroup } from 'ntgcalls';
 import { TgCallsError } from './errors.js';
 import { ParticipantRegistry, normalizeSsrc, participantKey } from './participants.js';
@@ -212,9 +212,9 @@ export class FolderRecorder {
     }
   }
   playbackDescription(): MediaDescription {
-    const video = { mediaSource: MediaSource.EXTERNAL, width: 0, height: 0, fps: 0, input: '', keepOpen: false };
+    const video = { mediaSource: MediaSource.EXTERNAL, width: 0, height: 0, fps: 0, input: '', keepOpen: false, format: Format.I420 };
     return {
-      microphone: { mediaSource: MediaSource.EXTERNAL, sampleRate: this.sampleRate, channelCount: this.channels, input: '', keepOpen: false },
+      microphone: { mediaSource: MediaSource.EXTERNAL, sampleRate: this.sampleRate, channelCount: this.channels, input: '', keepOpen: false, format: Format.PCM },
       ...(this.options.video ? { camera: { ...video }, screen: { ...video } } : {}),
     };
   }

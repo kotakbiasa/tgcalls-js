@@ -180,6 +180,8 @@ export function audioDescription(source: AudioSource, opts: TgCallsOptions, play
       sampleRate,
       channelCount,
       keepOpen: source.keepOpen ?? true,
+      // ntgcalls 4.x treats an unset EXTERNAL format as encoded media, not raw PCM.
+      format: Format.PCM,
     };
   }
   return {

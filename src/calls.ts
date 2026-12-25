@@ -15,7 +15,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { NTgCalls, StreamMode, MediaSource, ConnectionState, StreamDevice } from 'ntgcalls';
+import { Format, NTgCalls, StreamMode, MediaSource, ConnectionState, StreamDevice } from 'ntgcalls';
 import type { MTProtoAdapter } from './adapters/types.js';
 import type { AudioSource, TgCallsOptions, VideoOptions } from './types.js';
 import { asBigInt0 } from './adapters/utils.js';
@@ -535,7 +535,7 @@ export class P2PCallManager {
         playback.camera = {
           mediaSource: MediaSource.EXTERNAL,
           width: recOpt.width ?? 0, height: recOpt.height ?? 0, fps: recOpt.fps,
-          input: '', keepOpen: false,
+          input: '', keepOpen: false, format: Format.I420,
         };
       } else {
         s.record = {
@@ -548,7 +548,7 @@ export class P2PCallManager {
       this.log.error('[p2p] recording -> %s (%s)', recOpt.outPath, recOpt.video ? 'video+audio' : 'audio only');
     } else {
       await this.ntg.setStreamSources(s.peerId, StreamMode.PLAYBACK, {
-        microphone: { mediaSource: MediaSource.EXTERNAL, sampleRate: 48000, channelCount: 1, input: '', keepOpen: true },
+        microphone: { mediaSource: MediaSource.EXTERNAL, sampleRate: 48000, channelCount: 1, input: '', keepOpen: true, format: Format.PCM },
       });
     }
     await this.ntg.unmute(s.peerId);

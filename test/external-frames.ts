@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { MediaSource, StreamDevice, StreamMode } from 'ntgcalls';
+import { readFileSync, readdirSync } from 'node:fs';
+import { Format, MediaSource, StreamDevice, StreamMode } from 'ntgcalls';
 import {
   TgCallsClient,
   audioDescription,
@@ -18,6 +19,7 @@ import {
   assert.equal(desc.sampleRate, 48000);
   assert.equal(desc.channelCount, 1);
   assert.equal(desc.keepOpen, true);
+  assert.equal(desc.format, Format.PCM, 'ntgcalls 4.x needs an explicit raw PCM format');
 }
 
 // 2. pushExternalAudioFrame 10ms slicing, JS Array N-API boundary, and validation
@@ -126,6 +128,14 @@ import {
     const unsub = await tg.onAudioFrame(chatId, (frame) => { received.push(frame); }, { sampleRate: 48000, channels: 1 });
     assert.equal(playbackConfigs.length, 1, 'onAudioFrame configures EXTERNAL playback microphone automatically');
     assert.equal(playbackConfigs[0].microphone.mediaSource, MediaSource.EXTERNAL);
+    assert.equal(playbackConfigs[0].microphone.format, Format.PCM);
+
+    const offVideo = await tg.onVideoFrame(chatId, () => {});
+    assert.equal(playbackConfigs.length, 2);
+    assert.equal(playbackConfigs[1].microphone.format, Format.PCM);
+    assert.equal(playbackConfigs[1].camera.format, Format.I420);
+    assert.equal(playbackConfigs[1].screen.format, Format.I420);
+    offVideo();
 
     onFramesCb!(chatId, StreamMode.PLAYBACK, StreamDevice.MICROPHONE, [
       { ssrc: -5n, data: Buffer.from([1, 2, 3, 4]), frameData: { absoluteCaptureTimestampMs: 777n } },
@@ -147,6 +157,23 @@ import {
   } finally {
     await tg.dispose();
   }
+}
+
+// 5. Every EXTERNAL description in the wrapper names its raw format. Without it
+// ntgcalls 4.x exchanges encoded frames, which sound like noise when read as PCM.
+{
+  const src = new URL('../src/', import.meta.url);
+  let checked = 0;
+  for (const name of readdirSync(src).filter((file) => file.endsWith('.ts'))) {
+    const code = readFileSync(new URL(name, src), 'utf8');
+    for (const match of code.matchAll(/mediaSource: MediaSource\.EXTERNAL,[^}]*}/g)) {
+      const expected = /\bwidth\b/.test(match[0]) ? 'Format.I420' : 'Format.PCM';
+      const line = code.slice(0, match.index).split('\n').length;
+      assert.ok(match[0].includes(`format: ${expected}`), `${name}:${line} EXTERNAL description needs format: ${expected}`);
+      checked++;
+    }
+  }
+  assert.ok(checked >= 11, `expected to find the EXTERNAL descriptions, found ${checked}`);
 }
 
 console.log('External frame bridge (external source, 10ms slicing, real ntgcalls sendExternalFrame, onAudioFrame) passed.');
