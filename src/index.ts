@@ -26,6 +26,7 @@ import {
   StreamStatus,
   setLogLevel,
 } from 'ntgcalls';
+import type { MediaDescription } from 'ntgcalls';
 import type {
   ActiveCall,
   AudioFilterPreset,
@@ -185,6 +186,8 @@ export class TgCallsClient {
   /** Per-chat serialization of RTMP publisher replacement/close operations. */
   private publisherOps?: Map<bigint, Promise<unknown>>;
   private conferenceController?: ConferenceController;
+  /** EXTERNAL sinks requested per conference; reapplied when recovery replaces the native session. */
+  private readonly conferencePlayback = new WeakMap<ConferenceHandle, MediaDescription>();
   private readonly folderRecorders = new Map<bigint, FolderRecorder>();
   private readonly recordingOperations = new Map<bigint, Promise<unknown>>();
   private readonly groupParticipants = new Map<bigint, GroupParticipantController>();
@@ -1680,11 +1683,14 @@ export class TgCallsClient {
     return controller;
   }
 
-  private conferenceOptions(options: ConferenceOptions & { source?: AudioSource; video?: VideoOptions }): ConferenceOptions {
+  private conferenceOptions(
+    options: ConferenceOptions & { source?: AudioSource; video?: VideoOptions },
+    playback: MediaDescription,
+  ): ConferenceOptions {
     return { ...options, muted: options.muted ?? !options.source, videoStopped: options.videoStopped ?? !options.video,
       prepareCapture: async (id, signal) => {
         signal.throwIfAborted();
-        const media: import('ntgcalls').MediaDescription = {};
+        const media: MediaDescription = {};
         if (options.source) {
           const mic = audioDescription(options.source, this.opts);
           if (mic) {media.microphone = mic;}
@@ -1697,6 +1703,7 @@ export class TgCallsClient {
           media.camera = videoDescription(options.source, { ...options.video, ...probed }, this.opts);
         }
         await this.ntg.setStreamSources(id, StreamMode.CAPTURE, media);
+        if (Object.keys(playback).length) await this.ntg.setStreamSources(id, StreamMode.PLAYBACK, { ...playback });
         if (options.muted ?? !options.source) await this.ntg.mute(id);
         else await this.ntg.unmute(id);
         if (options.prepareCapture) await options.prepareCapture(id, signal);
@@ -1706,10 +1713,16 @@ export class TgCallsClient {
 
   /** Experimental native conference core; inspect capabilities before relying on security extras. */
   async createConference(options: ConferenceOptions & { source?: AudioSource; video?: VideoOptions } = {}): Promise<ConferenceHandle> {
-    return this.conferences().createConference(this.conferenceOptions(options));
+    const playback: MediaDescription = {};
+    const handle = await this.conferences().createConference(this.conferenceOptions(options, playback));
+    this.conferencePlayback.set(handle, playback);
+    return handle;
   }
   async joinConference(ref: ConferenceRef, options: ConferenceOptions & { source?: AudioSource; video?: VideoOptions } = {}): Promise<ConferenceHandle> {
-    return this.conferences().joinConference(ref, this.conferenceOptions(options));
+    const playback: MediaDescription = {};
+    const handle = await this.conferences().joinConference(ref, this.conferenceOptions(options, playback));
+    this.conferencePlayback.set(handle, playback);
+    return handle;
   }
   getConferenceCapabilities(): ReturnType<ConferenceController['getCapabilities']> { return this.conferences().getCapabilities(); }
   activeConferences(): ConferenceHandle[] { return this.conferenceController?.getHandles() ?? []; }
@@ -1787,6 +1800,20 @@ export class TgCallsClient {
     return { publicId: id, nativeId: this.nativeGroupId(id) };
   }
 
+  /**
+   * Add EXTERNAL sinks to an active conference. Sinks are merged because
+   * `setStreamSources` replaces the whole PLAYBACK description, so a video
+   * subscription must not drop the audio one (and vice versa).
+   */
+  private async addConferenceSinks(handle: ConferenceHandle, sinks: MediaDescription): Promise<MediaDescription | undefined> {
+    const playback = this.conferencePlayback.get(handle);
+    if (!playback || !this.activeConferences().includes(handle)) {return undefined;}
+    // Keep the first microphone format: earlier subscribers decode frames with it.
+    Object.assign(playback, sinks, playback.microphone ? { microphone: playback.microphone } : {});
+    await this.ntg.setStreamSources(handle.nativeId, StreamMode.PLAYBACK, { ...playback });
+    return playback;
+  }
+
   private getOrCreatePacedQueue(nativeId: bigint): PacedAudioQueue {
     let q = this.pacedAudioQueues.get(nativeId);
     if (!q) {
@@ -1838,8 +1865,8 @@ export class TgCallsClient {
 
   /**
    * Subscribe to incoming decoded PCM audio frames for a group call, P2P call,
-   * or conference. For active group calls without an active recording, ensures
-   * PLAYBACK microphone is configured as `MediaSource.EXTERNAL` automatically.
+   * or conference. For active conferences, and group calls without an active
+   * recording, ensures PLAYBACK microphone is configured as `MediaSource.EXTERNAL` automatically.
    * Supports automatic resampling via `targetSampleRate` / `targetChannels`.
    * Returns an unsubscribe function.
    */
@@ -1849,8 +1876,8 @@ export class TgCallsClient {
     options: ExternalAudioSinkOptions = {},
   ): Promise<() => void> {
     const { publicId, nativeId } = await this.resolveExternalTarget(chat);
-    const sampleRate = options.sampleRate ?? 48000;
-    const channels = options.channels ?? 1;
+    let sampleRate = options.sampleRate ?? 48000;
+    let channels = options.channels ?? 1;
     const targetSampleRate = options.targetSampleRate ?? sampleRate;
     const targetChannels = options.targetChannels ?? channels;
     if (!Number.isInteger(sampleRate) || sampleRate <= 0 || !Number.isInteger(targetSampleRate) || targetSampleRate <= 0) {
@@ -1871,9 +1898,18 @@ export class TgCallsClient {
           format: Format.PCM,
         },
       });
+    } else if (typeof chat === 'object') {
+      const playback = await this.addConferenceSinks(chat, {
+        microphone: { mediaSource: MediaSource.EXTERNAL, sampleRate, channelCount: channels, input: '', keepOpen: true, format: Format.PCM },
+      });
+      if (playback?.microphone) {
+        sampleRate = playback.microphone.sampleRate;
+        channels = playback.microphone.channelCount as 1 | 2;
+      }
     }
     return this.nativeEvents.on('frames', (frameChatId, mode, device, frames) => {
-      if (frameChatId !== nativeId || mode !== StreamMode.PLAYBACK || device !== StreamDevice.MICROPHONE) {
+      // A conference handle's nativeId changes when the session recovers, so read it per event.
+      if (frameChatId !== (typeof chat === 'object' ? chat.nativeId : nativeId) || mode !== StreamMode.PLAYBACK || device !== StreamDevice.MICROPHONE) {
         return;
       }
       const registry = this.groupParticipants.get(publicId)?.registry;
@@ -1972,10 +2008,16 @@ export class TgCallsClient {
         desc.screen = { mediaSource: MediaSource.EXTERNAL, width, height, fps, input: '', keepOpen: true, format: Format.I420 };
       }
       await this.ntg.setStreamSources(nativeId, StreamMode.PLAYBACK, desc);
+    } else if (typeof chat === 'object') {
+      const video = { mediaSource: MediaSource.EXTERNAL, width, height, fps, input: '', keepOpen: true, format: Format.I420 };
+      await this.addConferenceSinks(chat, {
+        ...(targetDevice !== 'screen' ? { camera: { ...video } } : {}),
+        ...(targetDevice !== 'camera' ? { screen: { ...video } } : {}),
+      });
     }
 
     return this.nativeEvents.on('frames', (frameChatId, mode, device, frames) => {
-      if (frameChatId !== nativeId || mode !== StreamMode.PLAYBACK) {return;}
+      if (frameChatId !== (typeof chat === 'object' ? chat.nativeId : nativeId) || mode !== StreamMode.PLAYBACK) {return;}
       const isCamera = device === StreamDevice.CAMERA;
       const isScreen = device === StreamDevice.SCREEN;
       if (!isCamera && !isScreen) {return;}
