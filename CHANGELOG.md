@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **`dispose()` always finishes:** a failing step, such as a conference that cannot be left, no longer keeps group calls connected and update handlers installed. The error is thrown after everything else is cleaned up.
+- **Gemini Live reports a closed session:** when the server closes the WebSocket, `onError` is called, `isReady` becomes `false` and the call's frame listeners are removed.
+- **Frame subscriptions in group calls no longer replace each other:** `onAudioFrame()`, `onVideoFrame()` and `enableSpeakerOutput()` share one playback description, which returns after a recording stops. `onAudioFrame()` and `onVideoFrame()` keep working after a stream viewer rejoins.
+- **`enableSpeakerOutput()` is rejected during a group call recording** instead of silently ending it.
+- **`speechEnd` when frames stop:** `onVoiceActivity()` ends the speech 300 ms (or `silenceFrames` × 10 ms, if longer) after the last frame of a speaker who mutes or leaves.
 - **Playback position survives repeated changes:** `setVolume()`, `setSpeed()` and `setAudioFilter()` continue from the real position in the track. They used the time since the last source change, so a second change or one after `seek()` jumped back. A paused track now stays paused.
 - **Queue fixes:** after `skip()` with nothing queued, the next track starts at once and `resume()` continues the skipped one; `skip()` keeps the track in a loop `'all'` rotation; a queued track that fails to start is logged and skipped instead of stopping the queue; concurrent `play()`/`enqueue()`/`playNext()`/`skip()` calls run in order, so none is lost while joining.
 - **Source switches keep their order:** overlapping `setSource()` calls in one chat now run one after another.

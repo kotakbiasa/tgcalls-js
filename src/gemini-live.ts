@@ -84,6 +84,7 @@ export interface GeminiLiveOptions {
   onOutputTranscription?: (text: string) => void;
   onInterrupted?: () => void;
   onTurnComplete?: () => void;
+  /** Called on errors, and when the server ends the session (`isReady` is then `false`). */
   onError?: (error: Error) => void;
 }
 
@@ -154,6 +155,12 @@ export class GeminiLiveSession {
         if (!settled) {
           settled = true;
           reject(new Error(`Gemini Live WebSocket closed before setupComplete (code=${event?.code ?? 'unknown'})`));
+        } else if (!this.closed) {
+          // The server ended the session: stop feeding it, then tell the caller.
+          const reason = event?.reason ? `, reason=${String(event.reason)}` : '';
+          void this.close().then(() => this.options.onError?.(
+            new Error(`Gemini Live WebSocket closed (code=${event?.code ?? 'unknown'}${reason})`),
+          ));
         }
       });
     });
@@ -192,7 +199,18 @@ export class GeminiLiveSession {
       });
     }
 
+    if (this.closed) { // the socket closed while subscribing
+      this.detach();
+      throw new Error('Gemini Live session closed while it was starting');
+    }
     return this;
+  }
+
+  private detach(): void {
+    this.unsubscribeAudio?.();
+    this.unsubscribeAudio = null;
+    this.unsubscribeVideo?.();
+    this.unsubscribeVideo = null;
   }
 
   /** Send a text turn into the live Gemini session. */
@@ -235,10 +253,7 @@ export class GeminiLiveSession {
   async close(): Promise<void> {
     if (this.closed) {return;}
     this.closed = true;
-    this.unsubscribeAudio?.();
-    this.unsubscribeAudio = null;
-    this.unsubscribeVideo?.();
-    this.unsubscribeVideo = null;
+    this.detach();
     await this.client.interruptAudio(this.chat).catch(() => {});
     try {
       this.ws?.close(1000, 'closed');
