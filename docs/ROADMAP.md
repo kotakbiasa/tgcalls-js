@@ -25,7 +25,7 @@ Outgoing calls already shared the listener recording setup through `startTranspo
 
 ## Native and media limits
 
-The pinned dependency is `ntgcalls@4.0.0-rc02`. Native FILE consumes raw PCM/I420 (SHELL descriptions explicitly set `Format.PCM` / `Format.I420`; `MediaSource.FFMPEG` was removed in favor of `MediaSource.SHELL`). File/URL container playback requires ffmpeg. Caller-owned shell PCM does not require ffmpeg if it uses another producer. See [media support](media-support.md) for the source pins and measured decoder outputs.
+The pinned dependency is `ntgcalls@4.0.0-rc04`. Native FILE consumes raw PCM/I420 (SHELL descriptions explicitly set `Format.PCM` / `Format.I420`; `MediaSource.FFMPEG` was removed in favor of `MediaSource.SHELL`). File/URL container playback requires ffmpeg. Caller-owned shell PCM does not require ffmpeg if it uses another producer. See [media support](media-support.md) for the source pins and measured decoder outputs.
 
 Encrypted application messages, E2E participant introspection and participant removal with implicit chain rekey are available on `ntgcalls@4.0.0-rc02` (`createRemoveBlock`, `getE2eParticipants`, `encryptMessage`/`decryptMessage`). Explicit `rekeyConference` and observable cryptographic chain health remain unexposed; those operations reject explicitly, and there is no plaintext or custom JavaScript crypto replacement. A resolved `applyBlocks` promise and an emoji callback do not attest cryptographic conformance. The conference API is experimental until the native security and live gates are met.
 

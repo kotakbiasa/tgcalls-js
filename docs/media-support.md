@@ -4,7 +4,7 @@ For roadmap [#24](https://github.com/kotakbiasa/tgcalls-js/issues/24), the suppo
 
 There is no verified ffmpeg-free MP4, WebM or MKV decoder exposed by ntgcalls 3.0.7. This document makes no zero-transcode or compressed-packet passthrough claim. The wrapper decodes media to raw PCM/I420; native WebRTC subsequently handles its transport and encoding.
 
-> **Current runtime note:** the repository now pins `ntgcalls@4.0.0-rc02`. The evidence below was recorded on `3.0.7`; `4.0.0-rc02` removes `MediaSource.FFMPEG` (ffmpeg runs through `MediaSource.SHELL`) and requires explicit `Format.PCM` / `Format.I420` on raw FILE/SHELL descriptions — the wrapper sets these on its generated descriptions. The container-decode probe (MP4/WebM/MKV via ffmpeg) still passes on `4.0.0-rc02`.
+> **Current runtime note:** the repository now pins `ntgcalls@4.0.0-rc04`. The evidence below was recorded on `3.0.7`; `4.0.0-rc02` removes `MediaSource.FFMPEG` (ffmpeg runs through `MediaSource.SHELL`) and requires explicit `Format.PCM` / `Format.I420` on raw FILE/SHELL descriptions — the wrapper sets these on its generated descriptions. The container-decode probe (MP4/WebM/MKV via ffmpeg) still passes on `4.0.0-rc04`.
 
 ## What the source types mean
 

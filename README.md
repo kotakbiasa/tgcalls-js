@@ -116,7 +116,7 @@ npm test        # isolated test suite against the real ntgcalls native core
 npm run smoke   # verifies the built package exports
 ```
 
-The native dependency is pinned to `ntgcalls@4.0.0-rc02`; see [media support](docs/media-support.md) for decoder limits and [troubleshooting](docs/troubleshooting.md) for platform-specific issues.
+The native dependency is pinned to `ntgcalls@4.0.0-rc04`; see [media support](docs/media-support.md) for decoder limits and [troubleshooting](docs/troubleshooting.md) for platform-specific issues.
 
 ## License
 

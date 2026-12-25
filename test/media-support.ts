@@ -140,7 +140,7 @@ async function main(): Promise<void> {
 
   const require = createRequire(import.meta.url);
   const nativePackage = JSON.parse(fs.readFileSync(path.join(path.dirname(require.resolve('ntgcalls')), 'package.json'), 'utf8')) as { version: string };
-  assert.equal(nativePackage.version, '4.0.0-rc02', 're-evaluate the pinned decoder limits when upgrading ntgcalls');
+  assert.equal(nativePackage.version, '4.0.0-rc04', 're-evaluate the pinned decoder limits when upgrading ntgcalls');
   assert.equal(NTgCalls.ping(), 'pong');
   setLogLevel(LogLevel.SILENT);
   nativeStarted = true;

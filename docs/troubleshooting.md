@@ -4,10 +4,10 @@
 
 Some npm versions (seen with **npm 12 installing from a git URL**) skip `ntgcalls`'
 platform-specific optional dependency. Install it yourself, matching the `ntgcalls`
-version in `package.json` (currently `4.0.0-rc02`):
+version in `package.json` (currently `4.0.0-rc04`):
 
 ```bash
-npm install @ntgcalls/linux-x64@4.0.0-rc02 --no-save
+npm install @ntgcalls/linux-x64@4.0.0-rc04 --no-save
 ```
 
 Use the matching package on other platforms:
