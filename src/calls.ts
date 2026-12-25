@@ -20,7 +20,7 @@ import type { MTProtoAdapter } from './adapters/types.js';
 import type { AudioSource, TgCallsOptions, VideoOptions } from './types.js';
 import { asBigInt0 } from './adapters/utils.js';
 import { audioDescription, deviceVideoDescription, probeVideo, recordingDescription, videoDescription } from './media.js';
-import type { NativeEventRouter } from './native-events.js';
+import { isTerminalConnectionState, type NativeEventRouter } from './native-events.js';
 
 export interface ListenCallsOptions {
   /** Audio streamed into answered calls (file / url / shell). */
@@ -181,12 +181,13 @@ export class P2PCallManager {
     else {this.ntg.onSignalingData(relay);}
     if (this.events) {
       this.nativeSubscriptions.push(this.events.on('connectionChange', (chatId: bigint, info: { state: ConnectionState }) => {
-        if (info.state === ConnectionState.FAILED || info.state === ConnectionState.CLOSED) {
+        if (isTerminalConnectionState(info.state)) {
           const s = this.findByPeer(chatId);
           if (s) {
-            void this.teardownSession(s, info.state === ConnectionState.FAILED ? 'native-failed' : 'native-closed', {
+            void this.teardownSession(s, info.state === ConnectionState.CLOSED ? 'native-closed' : 'native-failed', {
               discardRemote: true,
-              error: info.state === ConnectionState.FAILED ? new Error('Native P2P connection failed') : undefined,
+              error: info.state === ConnectionState.CLOSED ? undefined
+                : new Error(info.state === ConnectionState.TIMEOUT ? 'Native P2P connection timed out' : 'Native P2P connection failed'),
             });
           }
         }

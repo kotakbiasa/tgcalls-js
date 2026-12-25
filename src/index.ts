@@ -66,7 +66,7 @@ import {
 } from './media.js';
 import { P2PCallManager, type ListenCallsOptions, type OutgoingCallOptions } from './calls.js';
 import { getCallDenialReason as checkCall, type CallCheckOptions, type CallDenialReason } from './eligibility.js';
-import { NativeEventRouter } from './native-events.js';
+import { NativeEventRouter, connectionStateName, isTerminalConnectionState } from './native-events.js';
 import { FolderRecorder } from './folder-recording.js';
 import { BroadcastController, type BroadcastAdapterPort } from './broadcast.js';
 import {
@@ -455,7 +455,7 @@ export class TgCallsClient {
     const connectFailed = this.joinConnectFailed.get(chatId);
     if (connectFailed !== undefined) {
       this.joinConnectFailed.delete(chatId);
-      const reason = connectFailed === ConnectionState.FAILED ? 'native connection FAILED during join' : 'native connection CLOSED during join';
+      const reason = `native connection ${connectionStateName(connectFailed)} during join`;
       throw new Error(reason);
     }
 
@@ -597,7 +597,7 @@ export class TgCallsClient {
       const idleConnectFailed = this.joinConnectFailed.get(chatId);
       if (idleConnectFailed !== undefined) {
         this.joinConnectFailed.delete(chatId);
-        throw new Error(idleConnectFailed === ConnectionState.FAILED ? 'native connection FAILED during join' : 'native connection CLOSED during join');
+        throw new Error(`native connection ${connectionStateName(idleConnectFailed)} during join`);
       }
 
       const ssrc = extractSsrc(joinParams);
@@ -1662,7 +1662,7 @@ export class TgCallsClient {
     // Conference sessions must self-clean on native failure even when no public
     // connectionChange listener exists: wire a dedicated native subscription.
     this.nativeEvents.on('connectionChange', (nativeId, info) => {
-      if (info.state !== ConnectionState.CLOSED && info.state !== ConnectionState.FAILED) {return;}
+      if (!isTerminalConnectionState(info.state)) {return;}
       const handle = controller.getHandles().find((h) => h.nativeId === nativeId);
       if (handle) {
         void controller.leaveConference(handle).then(() => this.emit('connectionChange', nativeId, info.state));
@@ -2090,7 +2090,7 @@ export class TgCallsClient {
       if (this.featureNativeIds.has(nativeId)) {
         const conference = this.conferenceController?.getHandles().find((handle) => handle.nativeId === nativeId);
         if (conference) {
-          if (info.state === ConnectionState.CLOSED || info.state === ConnectionState.FAILED)
+          if (isTerminalConnectionState(info.state))
             return this.conferenceController!.leaveConference(conference).then(() => this.emit('connectionChange', nativeId, info.state));
           this.emit('connectionChange', nativeId, info.state); return;
         }
@@ -2158,7 +2158,7 @@ export class TgCallsClient {
     chatId: bigint,
     info: { state: ConnectionState },
   ): Promise<void> {
-    if (info.state === ConnectionState.CLOSED || info.state === ConnectionState.FAILED) {
+    if (isTerminalConnectionState(info.state)) {
       if (this.joining.has(chatId)) {
         // A join is still in flight: record the failure so join() rolls back
         // (native stop + LeaveGroupCall) instead of registering the call.

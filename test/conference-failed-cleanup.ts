@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { ConnectionState } from 'ntgcalls';
 import { TgCallsClient } from '../src/index.js';
 
 // Native FAILED/CLOSED on a conference must clean up even without a public
@@ -44,4 +45,11 @@ await new Promise((r) => setTimeout(r, 50));
 assert.equal(tg.activeConferences().length, 0, 'failed conference is cleaned up without a listener');
 assert.deepEqual(log, ['leave']);
 console.log('PASS P1#5 conference FAILED self-cleans without listener');
+
+// TIMEOUT cleans up like FAILED and CLOSED.
+const second = await tg.createConference();
+connCb!(second.nativeId, { state: ConnectionState.TIMEOUT });
+await new Promise((r) => setTimeout(r, 50));
+assert.equal(tg.activeConferences().length, 0, 'timed out conference is cleaned up');
+console.log('PASS conference TIMEOUT cleanup');
 process.exit(0);

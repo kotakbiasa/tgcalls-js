@@ -1,4 +1,15 @@
+import { ConnectionState } from 'ntgcalls';
 import type { NTgCalls } from 'ntgcalls';
+
+/** States after which the native connection never recovers and the call must be cleaned up. */
+export function isTerminalConnectionState(state: ConnectionState): boolean {
+  return state === ConnectionState.CLOSED || state === ConnectionState.FAILED || state === ConnectionState.TIMEOUT;
+}
+
+export function connectionStateName(state: ConnectionState): string {
+  if (state === ConnectionState.FAILED) {return 'FAILED';}
+  return state === ConnectionState.TIMEOUT ? 'TIMEOUT' : 'CLOSED';
+}
 
 type Callback<K extends keyof NTgCalls> = NTgCalls[K] extends (callback: infer F) => void
   ? F extends (...args: any[]) => unknown ? F : never : never;

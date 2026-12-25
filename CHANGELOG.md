@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Clean up on `ConnectionState.TIMEOUT`:** group calls, conferences and P2P calls now treat a native timeout like `FAILED`; previously the call stayed registered and `LeaveGroupCall` was never sent.
+
 ## 0.4.0 (2026-11-24)
 
 - **Gemini Multimodal Live Voice & Video AI Bridge (`connectGeminiLive`):** built-in WebSocket `BidiGenerateContent` session (`GeminiLiveSession`) connecting group voice chats, 1-on-1 P2P calls, and E2E conferences directly to Google's Gemini Live API (`models/gemini-2.5-flash-native-audio-latest`), with automatic `48 kHz ↔ 16 kHz / 24 kHz` PCM resampling, real-time input/output audio transcription, thought separation (`onThoughtOutput`), instant barge-in interruption, and optional multimodal video frame forwarding (`i420ToBmp`) — verified live over Telegram 1-on-1 P2P voice call.
