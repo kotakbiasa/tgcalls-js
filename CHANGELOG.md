@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Play local files without ffmpeg:** `{ kind: 'file' }` audio is decoded by `ntgcalls` 4.x when it can read the file and no video, seek, volume, speed or filter is requested. Everything else still uses ffmpeg. Set `nativeFilePlayback: false` to always use ffmpeg.
+- **Source switches keep their order:** overlapping `setSource()` calls in one chat now run one after another.
 - **Clean up on `ConnectionState.TIMEOUT`:** group calls, conferences and P2P calls now treat a native timeout like `FAILED`; previously the call stayed registered and `LeaveGroupCall` was never sent.
 - **Report conference E2E failures:** `conferenceError` now receives a `ConferenceE2eFailureError` when native encryption fails, and the new `conferenceParticipants` event reports native E2E membership changes.
 - **Fix `onAudioFrame` / `onVideoFrame` in conferences:** subscribing now configures the native playback sinks (previously no frames arrived), audio and video subscriptions no longer replace each other, and both survive conference membership recovery. This also enables `onVoiceActivity` and Gemini Live input in conferences.

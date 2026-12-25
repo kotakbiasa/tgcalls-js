@@ -56,6 +56,7 @@ import { createAdapter, extractSsrc, sleep } from './adapters/index.js';
 import { AlreadyInCallError, ClientDisposedError, NoVoiceChatError, TgCallsError } from './errors.js';
 import {
   audioDescription,
+  playbackAudioDescription,
   deviceVideoDescription,
   videoDescription,
   recordingDescription,
@@ -179,6 +180,7 @@ export class TgCallsClient {
    */
   private readonly playlists = new Map<bigint, { queue: AudioSource[]; hold: AudioSource | null }>();
   private readonly playbackControls = new Map<bigint, PlaybackControls>();
+  private readonly sourceSwitches = new Map<bigint, Promise<void>>();
   private readonly pacedAudioQueues = new Map<bigint, PacedAudioQueue>();
   private readonly idleTimers = new Map<bigint, ReturnType<typeof setTimeout>>();
   /** Per-chat active recording (incoming audio mixed by ntgcalls → ffmpeg). */
@@ -419,7 +421,7 @@ export class TgCallsClient {
       : undefined;
     const mic = source.kind === 'device' && source.microphone === false
       ? undefined
-      : audioDescription(source, this.opts, playback);
+      : await playbackAudioDescription(source, this.opts, playback, Boolean(options.video) || options.presentation === true);
     const media: Record<string, unknown> = mic ? { microphone: mic } : {};
     const deviceCamera = options.presentation !== true
       && source.kind === 'device'
@@ -987,6 +989,18 @@ export class TgCallsClient {
    */
   async setSource(chatId: ChatRef, source: AudioSource, playback?: PlaybackFilterOptions): Promise<void> {
     const id = await this.resolveChatId(chatId);
+    // Probing a file takes time: run switches in call order so the last one wins.
+    const previous = this.sourceSwitches.get(id);
+    const current = (previous ?? Promise.resolve()).catch(() => {}).then(() => this.applySource(id, source, playback));
+    this.sourceSwitches.set(id, current);
+    try {
+      await current;
+    } finally {
+      if (this.sourceSwitches.get(id) === current) {this.sourceSwitches.delete(id);}
+    }
+  }
+
+  private async applySource(id: bigint, source: AudioSource, playback?: PlaybackFilterOptions): Promise<void> {
     if (!this.calls.has(id)) {
       throw new Error(`No active call in chat ${id}`);
     }
@@ -1002,7 +1016,8 @@ export class TgCallsClient {
       : undefined;
     const mic = source.kind === 'device' && source.microphone === false
       ? undefined
-      : audioDescription(source, this.opts, effectivePlayback);
+      : await playbackAudioDescription(source, this.opts, effectivePlayback, this.videoState.has(id));
+    if (!this.calls.has(id)) {throw new Error(`No active call in chat ${id}`);} // left while probing the file
     const media: Record<string, unknown> = mic ? { microphone: mic } : {};
     // ntgcalls removes any device missing from the description, so rebuild the
     // video channel (camera/screen) from the new source or it would vanish.
@@ -1701,7 +1716,8 @@ export class TgCallsClient {
         signal.throwIfAborted();
         const media: MediaDescription = {};
         if (options.source) {
-          const mic = audioDescription(options.source, this.opts);
+          const mic = await playbackAudioDescription(options.source, this.opts, undefined, Boolean(options.video));
+          signal.throwIfAborted();
           if (mic) {media.microphone = mic;}
         }
         if (options.source?.kind === 'device' && (options.source.camera !== undefined || options.video)) {
@@ -1768,7 +1784,7 @@ export class TgCallsClient {
     this.wireNative();
     if (this.callManager) {await this.callManager.stop();}
     const mgr = new P2PCallManager(this.ntg, this.adapter, {
-      logger: this.opts.logger, ffmpegPath: this.opts.ffmpegPath, ffprobePath: this.opts.ffprobePath, ...options,
+      logger: this.opts.logger, nativeFilePlayback: this.opts.nativeFilePlayback, ffmpegPath: this.opts.ffmpegPath, ffprobePath: this.opts.ffprobePath, ...options,
     }, (peerId, state) => { void this.emit('connectionChange', peerId, state); }, this.nativeEvents, (peerId, info) => {
       this.emit('recordingStopped', peerId, { ...info, peer: { kind: 'user', id: peerId } });
       if (info.status === 'failed' && info.error) {this.emit('recordingError', peerId, info.error);}

@@ -41,7 +41,7 @@ Built on [`ntgcalls`](https://www.npmjs.com/package/ntgcalls) (native C++ WebRTC
 npm install --allow-git=all github:kotakbiasa/tgcalls-js#v0.4.0
 ```
 
-**Requirements:** Node.js ≥ 18, a Telegram **user account** session (bots cannot join voice chats), and `ffmpeg` / `ffprobe` on `PATH` (optional if you only use `{ kind: 'external' }` frames; `yt-dlp` only for `joinYouTube()`).
+**Requirements:** Node.js ≥ 18, a Telegram **user account** session (bots cannot join voice chats), and `ffmpeg` / `ffprobe` on `PATH` (optional if you only play local audio files without seek, volume, speed or filters, or use `{ kind: 'external' }` frames; `yt-dlp` only for `joinYouTube()`).
 
 ---
 

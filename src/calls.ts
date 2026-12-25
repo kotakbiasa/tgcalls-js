@@ -19,7 +19,7 @@ import { Format, NTgCalls, StreamMode, MediaSource, ConnectionState, StreamDevic
 import type { MTProtoAdapter } from './adapters/types.js';
 import type { AudioSource, TgCallsOptions, VideoOptions } from './types.js';
 import { asBigInt0 } from './adapters/utils.js';
-import { audioDescription, deviceVideoDescription, probeVideo, recordingDescription, videoDescription } from './media.js';
+import { deviceVideoDescription, playbackAudioDescription, probeVideo, recordingDescription, videoDescription } from './media.js';
 import { isTerminalConnectionState, type NativeEventRouter } from './native-events.js';
 
 export interface ListenCallsOptions {
@@ -29,6 +29,11 @@ export interface ListenCallsOptions {
   autoAccept?: boolean;
   /** Optional gate: return false to reject an incoming call. */
   onIncoming?: (info: { userId: bigint; callId: bigint }) => boolean | Promise<boolean>;
+  /**
+   * Decode local files inside ntgcalls instead of ffmpeg when no video, seek, volume,
+   * speed or filter is requested (default true). Unsupported files still use ffmpeg.
+   */
+  nativeFilePlayback?: boolean;
   /** ffmpeg binary override. */
   ffmpegPath?: string;
   /** ffprobe binary override (used when `video` is enabled). */
@@ -331,8 +336,8 @@ export class P2PCallManager {
       // createP2pCall MUST precede initExchange; the native call id is the peer id.
       await this.ntg.createP2pCall(peerId);
       step('createP2pCall ok');
-      const mediaOpts = { client: {} as never, ffmpegPath: this.opts.ffmpegPath, ffprobePath: this.opts.ffprobePath } as TgCallsOptions;
-      const mic = audioDescription(this.opts.source, mediaOpts);
+      const mediaOpts = { client: {} as never, nativeFilePlayback: this.opts.nativeFilePlayback, ffmpegPath: this.opts.ffmpegPath, ffprobePath: this.opts.ffprobePath } as TgCallsOptions;
+      const mic = await playbackAudioDescription(this.opts.source, mediaOpts, undefined, Boolean(this.opts.video));
       const media: Record<string, unknown> = mic ? { microphone: mic } : {};
       if (this.opts.source.kind === 'device' && (this.opts.source.camera !== undefined || this.opts.video)) {
         const targetOpts = typeof this.opts.video === 'object' ? this.opts.video : {};
@@ -408,12 +413,12 @@ export class P2PCallManager {
     this.assertRecordingTargetAvailable(recordOptions);
     const reservedTarget = recordOptions ? path.resolve(recordOptions.outPath) : null;
     if (reservedTarget !== null) {this.reservedRecordTargets.add(reservedTarget);}
-    const mediaOpts = { client: {} as never, ffmpegPath: this.opts.ffmpegPath, ffprobePath: this.opts.ffprobePath } as TgCallsOptions;
+    const mediaOpts = { client: {} as never, nativeFilePlayback: this.opts.nativeFilePlayback, ffmpegPath: this.opts.ffmpegPath, ffprobePath: this.opts.ffprobePath } as TgCallsOptions;
     let nativeCreated = false;
     try {
       await this.ntg.createP2pCall(userId);
       nativeCreated = true;
-      const mic = audioDescription(this.opts.source, mediaOpts);
+      const mic = await playbackAudioDescription(this.opts.source, mediaOpts, undefined, wantVideo);
       const media: Record<string, unknown> = mic ? { microphone: mic } : {};
       if (this.opts.source.kind === 'device' && (this.opts.source.camera !== undefined || wantVideo)) {
         const targetOpts = typeof opts.video === 'object' ? opts.video : {};

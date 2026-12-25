@@ -151,6 +151,11 @@ export interface TgCallsOptions {
   restore?: ResumeControllerOptions;
   /** Default idle timeout in ms before leaving an empty/idle group call (0/undefined = disabled). */
   idleTimeoutMs?: number;
+  /**
+   * Decode local files inside ntgcalls instead of ffmpeg when no video, seek, volume,
+   * speed or filter is requested (default true). Unsupported files still use ffmpeg.
+   */
+  nativeFilePlayback?: boolean;
   /** ffmpeg binary (default "ffmpeg"). */
   ffmpegPath?: string;
   /** ffprobe binary (default "ffprobe"). */

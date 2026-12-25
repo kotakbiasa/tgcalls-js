@@ -7,7 +7,7 @@ import { spawn } from 'child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { MediaDependencyError, TgCallsError } from './errors.js';
-import { Format, MediaSource, NTgCalls, type DeviceInfo, type MediaDevices } from 'ntgcalls';
+import { Format, MediaSource, NTgCalls, StreamMode, type AudioDescription, type DeviceInfo, type MediaDevices } from 'ntgcalls';
 import type { AudioFilterPreset, AudioSource, PlaybackFilterOptions, TgCallsOptions, VideoOptions } from './types.js';
 
 /**
@@ -192,6 +192,57 @@ export function audioDescription(source: AudioSource, opts: TgCallsOptions, play
     keepOpen: false,
     format: Format.PCM,
   };
+}
+
+/** Native media probe; undefined on ntgcalls 3.x. Replaceable in tests because the binding is read-only. @internal */
+export const mediaProbe: { getInfo?: typeof NTgCalls.getMediaInfo } = {
+  getInfo: typeof NTgCalls.getMediaInfo === 'function' ? (file, mode) => NTgCalls.getMediaInfo(file, mode) : undefined,
+};
+
+/**
+ * Describe a local file for the decoder built into ntgcalls 4.x, or return
+ * undefined when ffmpeg is needed: seek, volume, speed and filters, surround
+ * audio, anything that is not a regular file, or media ntgcalls cannot decode.
+ */
+export async function nativeFileAudioDescription(
+  source: AudioSource,
+  opts: TgCallsOptions,
+  playback?: PlaybackFilterOptions,
+): Promise<AudioDescription | undefined> {
+  if (source.kind !== 'file' || opts.nativeFilePlayback === false) {return undefined;}
+  if ((playback?.startSec ?? 0) > 0 || (playback?.volume ?? 100) !== 100 || (playback?.speed ?? 1) !== 1
+    || resolveAudioFilterExpression(playback?.filter)) {return undefined;}
+  if (!mediaProbe.getInfo) {return undefined;}
+  try {
+    // Probing a FIFO or device would consume its data before playback.
+    if (!(await fs.promises.stat(source.path)).isFile()) {return undefined;}
+    const { audio } = await mediaProbe.getInfo(source.path, StreamMode.CAPTURE);
+    if (!audio?.supported || audio.channels < 1 || audio.channels > 2) {return undefined;}
+  } catch {
+    return undefined; // ffmpeg may still read it, and otherwise reports the error
+  }
+  return {
+    mediaSource: MediaSource.FILE,
+    input: source.path,
+    sampleRate: 48000,
+    channelCount: 2,
+    keepOpen: false,
+    format: Format.AUTO,
+  };
+}
+
+/**
+ * Microphone description for playback: native decoding when possible, ffmpeg otherwise.
+ * Pass `withVideo` when a video channel plays the same file, so ffmpeg keeps both in sync.
+ */
+export async function playbackAudioDescription(
+  source: AudioSource,
+  opts: TgCallsOptions,
+  playback?: PlaybackFilterOptions,
+  withVideo = false,
+): Promise<AudioDescription> {
+  return (withVideo ? undefined : await nativeFileAudioDescription(source, opts, playback))
+    ?? audioDescription(source, opts, playback);
 }
 
 /**
