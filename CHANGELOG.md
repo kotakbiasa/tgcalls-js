@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Playback position survives repeated changes:** `setVolume()`, `setSpeed()` and `setAudioFilter()` continue from the real position in the track. They used the time since the last source change, so a second change or one after `seek()` jumped back. A paused track now stays paused.
+- **Queue fixes:** after `skip()` with nothing queued, the next track starts at once and `resume()` continues the skipped one; `skip()` keeps the track in a loop `'all'` rotation; a queued track that fails to start is logged and skipped instead of stopping the queue; concurrent `play()`/`enqueue()`/`playNext()`/`skip()` calls run in order, so none is lost while joining.
+- **Source switches keep their order:** overlapping `setSource()` calls in one chat now run one after another.
+- **No tight repeat loop:** a looped or hold track that ends within a second restarts at most once per second.
 - **Fix audio leaking from a muted join:** `muted: true` now silences the call. `ntgcalls` ignored a mute made before the connection, so conferences kept sending audio; group calls used the same order.
 - **Mute status reaches Telegram:** `mute()` and `unmute()` also update our participant with `phone.editGroupCallParticipant`, and both accept a `ConferenceHandle`. If Telegram refuses, the local change stays and the refusal is logged.
 - **First track after `joinIdle()` is audible:** the automatic mute of `joinIdle()` ends when a source starts. An explicit `muted: true` or `mute()` is kept.

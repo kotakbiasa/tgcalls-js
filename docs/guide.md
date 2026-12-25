@@ -95,7 +95,8 @@ await tg.clearQueue(chatId);           // empty queue + hold
 ```
 
 The call stays open while tracks are queued; it only auto-leaves when the queue
-**and** hold are empty. `skip()` with nothing queued pauses playback (call stays).
+**and** hold are empty. `skip()` with nothing queued pauses playback (call stays);
+the next track you add starts at once, and `resume()` continues the skipped one.
 
 For manual control, `setSource()` swaps the audio without leaving and keeps the
 video channel intact:
