@@ -167,6 +167,33 @@ test('join resolves slug or invite-message, seeds only initConference from lates
   assert.equal(f.trace.filter((entry) => entry.method === 'native.stop').length, 3);
 });
 
+test('join uses the original reference and applies the join echo as a short-poll snapshot', async () => {
+  for (const ref of [{ slug: 'fixture_slug' }, { inviteMessageId: 17 }]) {
+    const f = fixture();
+    const genesis = block(0x639a3db7, 4), joinEcho = block(0x639a3db7, 5);
+    f.adapter.getChainBlocks = async (call, _subChainId, offset) => {
+      f.record('phone.getGroupCallChainBlocks', { call });
+      return updates(chain(0, 1, offset === -1 ? [genesis] : []));
+    };
+    f.adapter.joinConference = async (call) => {
+      f.record('phone.joinGroupCall', { call });
+      return { info: CALL, connectionParams: '{"transport":"fixture"}', updates: updates(chain(0, 2, [joinEcho]), chain(1, 0, [])) };
+    };
+    const c = f.controller();
+    const handle = await c.joinConference(ref);
+    for (const method of ['phone.getGroupCallChainBlocks', 'phone.joinGroupCall']) {
+      assert.deepEqual(f.trace.find((entry) => entry.method === method)!.args[0].call, ref, `${method} needs the reference non-members can use`);
+    }
+    const main = f.trace.filter((entry) => entry.method === 'native.applyBlocks' && entry.args[1] === 0);
+    assert.deepEqual(main.map((entry) => entry.args.slice(2)), [[2, [Array.from(joinEcho)], true]]);
+    await c.leaveConference(handle);
+  }
+  const f = fixture();
+  const c = f.controller();
+  await c.createConference();
+  assert.equal(f.trace.find((entry) => entry.method === 'native.applyBlocks')!.args[4], false, 'the creator applies its own block normally');
+});
+
 test('chain updates ignore prejoin passive data, dedupe virtual offsets, preserve server bytes, and reject constructor tampering before native', async () => {
   const f = fixture();
   const c = f.controller();

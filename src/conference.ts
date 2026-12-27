@@ -87,6 +87,8 @@ export class UnsupportedNativeCapabilityError extends TgCallsError {
   constructor(readonly capability: string) { super(`ntgcalls 3.0.7 does not expose conference ${capability}`); }
 }
 interface Session {
+  /** Original join reference: Telegram rejects the resolved call for non-members. */
+  joinRef?: ConferenceRef;
   handle: ConferenceHandle; nativeId: bigint; info?: ConferenceInfo; selfUserId: bigint;
   /** Current mute state; membership recovery rejoins with it. */
   muted: boolean;
@@ -186,7 +188,7 @@ export class ConferenceController {
     if (!self.authorized || self.isBot || self.userId <= 0n) fail('Conference requires an authorized user session');
     const info = await this.ports.adapter.getConferenceInfo(ref, options.signal);
     if (!info.conference) fail('The reference is not a conference');
-    const s = this.newSession(self.userId, options); s.info = info;
+    const s = this.newSession(self.userId, options); s.info = info; s.joinRef = ref;
     try {
       await this.joinExisting(s);
       return s.handle;
@@ -195,9 +197,10 @@ export class ConferenceController {
   private async joinExisting(s: Session): Promise<void> {
     const info = s.info!;
     const options = s.options;
+    const joinCall = s.joinRef ?? info.call;
     for (let attempt = 0; attempt < 3; attempt++) {
       this.active(s);
-        const result = await this.rpc(s, (signal) => this.ports.adapter.getChainBlocks(info.call, 0, -1, 1, signal));
+        const result = await this.rpc(s, (signal) => this.ports.adapter.getChainBlocks(joinCall, 0, -1, 1, signal));
         this.active(s);
         const main = chains(result).filter((update) => update.callId === info.id && update.subchain === 0);
         main.forEach(validateChain);
@@ -205,7 +208,7 @@ export class ConferenceController {
         if (!lastBlock) fail('No main server block available for conference join');
         const join = await this.prepare(s, lastBlock);
         try {
-          const joined = await this.rpc(s, (signal) => this.ports.adapter.joinConference(info.call, join, {
+          const joined = await this.rpc(s, (signal) => this.ports.adapter.joinConference(joinCall, join, {
             muted: s.muted, videoStopped: options.videoStopped ?? true, signal,
           }), (late) => this.ports.adapter.leaveConference(late.info.call, s.source));
           if (joined.info.id !== info.id) fail('Conference join returned a different call');
@@ -362,10 +365,13 @@ export class ConferenceController {
       if (update.subchain === 0 && update.blocks.length > skip) {
         s.emoji = null; s.verificationPending = true; this.armPoll(s);
       }
+      // A new member cannot fetch the whole main chain. Applying the join echo as a short poll
+      // makes native adopt it as the starting point; as a normal block it would wait for older ones.
+      const fromShortPoll = origin === 'poll-response' || (origin === 'join-response' && s.joinRef !== undefined);
       s.applying++;
       try {
         await this.ports.native.applyBlocks(s.nativeId, update.subchain, update.nextOffset,
-          update.blocks.slice(skip).map((block) => Array.from(block)), origin === 'poll-response');
+          update.blocks.slice(skip).map((block) => Array.from(block)), fromShortPoll);
       } finally { s.applying--; }
       this.active(s);
       for (let index = skip; index < update.blocks.length; index++) seen.set(start + index, fingerprints[index]);
