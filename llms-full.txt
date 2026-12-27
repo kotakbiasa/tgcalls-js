@@ -20,7 +20,7 @@ Built on [`ntgcalls`](https://www.npmjs.com/package/ntgcalls) (native C++ WebRTC
 [![Node](https://img.shields.io/badge/node-%E2%89%A518-339933?style=flat&logo=node.js&logoColor=white)](https://nodejs.org)
 [![License](https://img.shields.io/badge/license-MIT-64748B?style=flat)](LICENSE)
 
-[**Read the Docs**](https://tgcalls-js.gitbook.io/docs/) · [**Quick Start**](https://tgcalls-js.gitbook.io/docs/getting-started/getting-started) · [**Features**](https://tgcalls-js.gitbook.io/docs/features-and-guides/group-calls) · [**API Reference**](https://tgcalls-js.gitbook.io/docs/api-reference/api) · [**Changelog**](CHANGELOG.md)
+[**Read the Docs**](https://tgcalls-js.gitbook.io/docs/) · [**Quick Start**](https://tgcalls-js.gitbook.io/docs/getting-started/getting-started) · [**Features**](https://tgcalls-js.gitbook.io/docs/features-and-guides/group-calls) · [**API Reference**](https://tgcalls-js.gitbook.io/docs/api-reference/api) · [**Changelog**](CHANGELOG.md) · [**Bahasa Indonesia**](https://tgcalls-js.gitbook.io/docs/bahasa-indonesia/)
 
 </div>
 
@@ -30,14 +30,15 @@ Built on [`ntgcalls`](https://www.npmjs.com/package/ntgcalls) (native C++ WebRTC
 
 | Capability | What's Included | Guide |
 |---|---|---|
-| **Group Voice & Video** | Stream files, URLs, HLS, YouTube (`yt-dlp`), custom PCM shells, camera video (`360p`–`4K`), and screen share presentations | [Group Calls](https://tgcalls-js.gitbook.io/docs/features-and-guides/group-calls) |
-| **Music & Room Controls** | Queue (`play`/`enqueue`/`playNext`/`shuffleQueue`), `seek`, `setVolume`, `setSpeed`, `setAudioFilter` (`bassboost`/`nightcore`/`8d`), `idleTimeoutMs`, `setCallTitle`, `endGroupCall`, `exportCallInvite`, `toggleNativeRecording` | [Playback & Controls](https://tgcalls-js.gitbook.io/docs/features-and-guides/playback-and-participants) |
-| **1-on-1 P2P Calls** | Incoming & outgoing E2E voice/video calls, non-ringing preflight (`canRequestCall`), 4-emoji fingerprint, remote MP4/audio recording | [P2P Calls](https://tgcalls-js.gitbook.io/docs/features-and-guides/p2p-calls) |
-| **Recording** | Mixed group audio (`.wav`/`.mp3`/`.opus`) and segmented per-participant folder WAV/MP4 + `manifest.json` | [Recording](https://tgcalls-js.gitbook.io/docs/features-and-guides/recording) |
-| **RTMP & Livestreams** | H.264/AAC RTMP publisher (`joinRtmp` with queue, hold & reconnect) and broadcast viewer (`joinStreamMode`) | [RTMP & Streams](https://tgcalls-js.gitbook.io/docs/features-and-guides/rtmp-and-streams) |
-| **E2E Conferences** | Multi-party encrypted conferences (`createConference`, `joinConference`, invites, emoji check, capability-aware E2E messages on `ntgcalls` 4.x) | [E2E Conferences](https://tgcalls-js.gitbook.io/docs/features-and-guides/conferences) |
-| **Voice AI & Gemini Live** | Built-in `connectGeminiLive()`, zero-`ffmpeg` `{ kind: 'external' }` PCM resampler (`16k/24k ↔ 48k`), VAD (`onVoiceActivity`), barge-in (`interruptAudio`), and `onVideoFrame` + `i420ToBmp` | [Voice AI Bridge](https://tgcalls-js.gitbook.io/docs/features-and-guides/external-frames) |
-| **Restart Persistence** | Opt-in atomic desired-state store (`statePath`) and explicit `resumeFromState()` recovery | [Persistence](https://tgcalls-js.gitbook.io/docs/features-and-guides/persistence) |
+| **Group Voice & Video** | Files, URLs, HLS, YouTube, custom PCM, camera video up to 4K, and screen share | [Group Calls](https://tgcalls-js.gitbook.io/docs/features-and-guides/group-calls) |
+| **Music & Room Controls** | Queue, loop, seek, volume, speed, audio filters, and participant and room controls | [Playback & Controls](https://tgcalls-js.gitbook.io/docs/features-and-guides/playback-and-participants) |
+| **1-on-1 P2P Calls** | Incoming and outgoing voice and video, checks without ringing, emoji verification, and recording | [P2P Calls](https://tgcalls-js.gitbook.io/docs/features-and-guides/p2p-calls) |
+| **Recording** | One mixed audio file, or separate WAV and MP4 files per participant | [Recording](https://tgcalls-js.gitbook.io/docs/features-and-guides/recording) |
+| **RTMP & Livestreams** | Publish to a Telegram livestream with a queue and reconnect, or watch one | [RTMP & Streams](https://tgcalls-js.gitbook.io/docs/features-and-guides/rtmp-and-streams) |
+| **E2E Conferences** | Encrypted multi-party calls with invite links and emoji verification | [E2E Conferences](https://tgcalls-js.gitbook.io/docs/features-and-guides/conferences) |
+| **Voice AI & Gemini Live** | Built-in Gemini Live, PCM and video frames without `ffmpeg`, voice activity detection, and interruption | [Voice AI Bridge](https://tgcalls-js.gitbook.io/docs/features-and-guides/external-frames) |
+| **Local Devices** | Use the microphone, camera, screen, and speaker of your computer, without `ffmpeg` | [API Reference](https://tgcalls-js.gitbook.io/docs/api-reference/api) |
+| **Restart Recovery** | Save calls and queues to a file and resume them after a restart | [Persistence](https://tgcalls-js.gitbook.io/docs/features-and-guides/persistence) |
 
 ---
 
@@ -47,6 +48,8 @@ Built on [`ntgcalls`](https://www.npmjs.com/package/ntgcalls) (native C++ WebRTC
 # Pin the stable release tag (npm 12+ requires --allow-git for GitHub dependencies)
 npm install --allow-git=all github:kotakbiasa/tgcalls-js#v0.4.1
 ```
+
+> **Known issue in v0.4.1:** `joinConference()` fails, and `onAudioFrame()` / `onVideoFrame()` receive nothing in E2E conferences. Both are fixed on `main`. Other calls are not affected.
 
 ### Stable and beta
 
@@ -67,7 +70,7 @@ A branch moves with every push. For a reproducible install, pin the tag or a com
 
 Only in beta: recording to common formats and playing local files without ffmpeg, encrypted conference messages, and removing conference participants.
 
-**Requirements:** Node.js ≥ 18, a Telegram **user account** session (bots cannot join voice chats), and `ffmpeg` / `ffprobe` on `PATH` (optional if you only use `{ kind: 'external' }` frames; `yt-dlp` only for `joinYouTube()`).
+**Requirements:** Node.js ≥ 18, a Telegram **user account** session (bots cannot join voice chats), and `ffmpeg` / `ffprobe` on `PATH` (optional if you only use local devices or `{ kind: 'external' }` frames; `yt-dlp` only for `joinYouTube()`).
 
 ---
 
@@ -76,7 +79,7 @@ Only in beta: recording to common formats and playing local files without ffmpeg
 ```ts
 import { TelegramClient } from 'teleproto';
 import { StringSession } from 'teleproto/sessions/index.js';
-import { TgCallsClient, VideoQuality } from 'tgcalls-js';
+import { TgCallsClient } from 'tgcalls-js';
 
 const client = new TelegramClient(
   new StringSession(process.env.TG_SESSION!),

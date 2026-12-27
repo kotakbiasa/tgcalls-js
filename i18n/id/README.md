@@ -13,6 +13,8 @@ Dibangun di atas [`ntgcalls`](https://www.npmjs.com/package/ntgcalls) (engine We
 [![Node](https://img.shields.io/badge/node-%E2%89%A518-339933?style=flat&logo=node.js&logoColor=white)](https://nodejs.org)
 [![License](https://img.shields.io/badge/license-MIT-64748B?style=flat)](https://github.com/kotakbiasa/tgcalls-js/blob/main/LICENSE)
 
+[**English**](https://tgcalls-js.gitbook.io/docs/)
+
 </div>
 
 ---
@@ -21,14 +23,15 @@ Dibangun di atas [`ntgcalls`](https://www.npmjs.com/package/ntgcalls) (engine We
 
 | Kemampuan | Yang Tersedia | Panduan |
 |---|---|---|
-| **Suara & Video Grup** | Putar file lokal, URL, HLS, YouTube (`yt-dlp`), shell PCM custom, video kamera (`360p`–`4K`), dan berbagi layar (presentasi) | [Panggilan Grup](features/group-calls.md) |
-| **Musik & Kontrol Room** | Antrean (`play`/`enqueue`/`playNext`/`shuffleQueue`), `seek`, `setVolume`, `setSpeed`, `setAudioFilter` (`bassboost`/`nightcore`/`8d`), `idleTimeoutMs`, `setCallTitle`, `endGroupCall`, `exportCallInvite`, `toggleNativeRecording` | [Pemutaran & Peserta](features/playback-and-participants.md) |
-| **Panggilan P2P 1-lawan-1** | Panggilan suara/video E2E masuk & keluar, cek kelayakan tanpa dering (`canRequestCall`), 4-emoji fingerprint, perekaman MP4/audio lawan bicara | [Panggilan P2P](features/p2p-calls.md) |
-| **Perekaman (Recording)** | Audio gabungan grup (`.wav`/`.mp3`/`.opus`) dan perekaman folder terpisah per peserta WAV/MP4 + `manifest.json` | [Perekaman](features/recording.md) |
-| **RTMP & Livestream** | Publisher RTMP H.264/AAC (`joinRtmp` dengan antrean, hold & reconnect) dan penonton siaran (`joinStreamMode`) | [RTMP & Siaran](features/rtmp-and-streams.md) |
-| **Konferensi E2E** | Konferensi multi-peserta terenkripsi (`createConference`, `joinConference`, undangan, cek emoji, pesan E2E di `ntgcalls` 4.x) | [Konferensi E2E](features/conferences.md) |
-| **Voice AI & Gemini Live** | Integrasi langsung `connectGeminiLive()`, jembatan PCM `{ kind: 'external' }` tanpa `ffmpeg` dengan resampler (`16k/24k ↔ 48k`), VAD (`onVoiceActivity`), barge-in (`interruptAudio`), serta `onVideoFrame` + `i420ToBmp` | [Voice AI & Gemini Live](features/external-frames.md) |
-| **Persistensi Restart** | Penyimpanan state atomik (`statePath`) dan pemulihan eksplisit `resumeFromState()` saat proses restart | [Persistensi](features/persistence.md) |
+| **Suara & Video Grup** | File, URL, HLS, YouTube, PCM sendiri, video kamera sampai 4K, dan berbagi layar | [Panggilan Grup](features/group-calls.md) |
+| **Musik & Kontrol Room** | Antrean, loop, seek, volume, kecepatan, filter audio, serta kontrol peserta dan room | [Pemutaran & Peserta](features/playback-and-participants.md) |
+| **Panggilan P2P 1-lawan-1** | Suara dan video masuk maupun keluar, cek tanpa dering, verifikasi emoji, dan perekaman | [Panggilan P2P](features/p2p-calls.md) |
+| **Perekaman** | Satu file audio gabungan, atau file WAV dan MP4 terpisah per peserta | [Perekaman](features/recording.md) |
+| **RTMP & Livestream** | Siaran ke livestream Telegram dengan antrean dan sambung ulang, atau menonton siaran | [RTMP & Siaran](features/rtmp-and-streams.md) |
+| **Konferensi E2E** | Panggilan terenkripsi banyak peserta dengan tautan undangan dan verifikasi emoji | [Konferensi E2E](features/conferences.md) |
+| **Voice AI & Gemini Live** | Gemini Live bawaan, frame PCM dan video tanpa `ffmpeg`, deteksi suara, dan penyelaan | [Voice AI & Gemini Live](features/external-frames.md) |
+| **Perangkat Lokal** | Pakai mikrofon, kamera, layar, dan speaker komputermu, tanpa `ffmpeg` | [Referensi API](api.md) |
+| **Pemulihan Restart** | Simpan panggilan dan antrean ke file, lalu lanjutkan setelah restart | [Persistensi](features/persistence.md) |
 
 ---
 
@@ -38,6 +41,8 @@ Dibangun di atas [`ntgcalls`](https://www.npmjs.com/package/ntgcalls) (engine We
 # Gunakan tag rilis stabil (npm 12+ membutuhkan --allow-git untuk dependency GitHub)
 npm install --allow-git=all github:kotakbiasa/tgcalls-js#v0.4.1
 ```
+
+> **Masalah di v0.4.1:** `joinConference()` gagal, dan `onAudioFrame()` / `onVideoFrame()` tidak menerima apa pun di konferensi E2E. Keduanya sudah diperbaiki di `main`. Panggilan lain tidak terpengaruh.
 
 ### Stabil dan beta
 
@@ -58,7 +63,7 @@ Isi branch berubah setiap ada push. Agar hasil instalasi selalu sama, pakai tag 
 
 Hanya ada di beta: merekam ke format umum dan memutar file lokal tanpa ffmpeg, pesan terenkripsi di konferensi, dan mengeluarkan peserta konferensi.
 
-**Kebutuhan sistem:** Node.js ≥ 18, sesi **akun pengguna (userbot)** Telegram (akun bot biasa tidak diizinkan Telegram masuk ke voice chat), serta `ffmpeg` / `ffprobe` di `PATH` (opsional jika hanya memakai `{ kind: 'external' }`; `yt-dlp` hanya untuk `joinYouTube()`).
+**Kebutuhan sistem:** Node.js ≥ 18, sesi **akun pengguna (userbot)** Telegram (akun bot biasa tidak diizinkan Telegram masuk ke voice chat), serta `ffmpeg` / `ffprobe` di `PATH` (opsional jika hanya memakai perangkat lokal atau `{ kind: 'external' }`; `yt-dlp` hanya untuk `joinYouTube()`).
 
 ---
 
