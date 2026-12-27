@@ -8,10 +8,23 @@ Tracks the call stack roadmap in [#25](https://github.com/kotakbiasa/tgcalls-js/
 | [#18](https://github.com/kotakbiasa/tgcalls-js/issues/18) | **Closed** | Folder output by peer/device, MTProto participant registry, camera/screen subscriptions, segmented WAV/MP4 and `manifest.json` | Offline multi-peer fixtures + live audio (`25.68s` WAV) & camera (`640×360` ↔ `1280×720` H.264/AAC MP4 segment rotation, `droppedFrames: 0`) |
 | [#19](https://github.com/kotakbiasa/tgcalls-js/issues/19) | **Closed** | Per-call outgoing recording override, inherited listener default, `false` to disable, path collision checks, `.webm` rejection, recovery retention, `recordingStopped` | Offline finalization tests + live outgoing video call recording (`1280×720` H.264/AAC MP4, `4.24s`, `ffprobe` verified) |
 | [#20](https://github.com/kotakbiasa/tgcalls-js/issues/20) | **Closed** | `getStreamRtmpUrl` (`revoke: false`), RTMP H.264/AAC publisher (`joinRtmp`), and separate server-selected stream viewer (`joinStreamMode`) | Offline loopback/DC fixtures + live Telegram RTMP publish (`dc5-1.rtmp.t.me`), `joinStreamMode` (`mode: 'RTMP'`, `broadcastErrors: 0`), media DC 5 `getStreamChannels` |
-| [#21](https://github.com/kotakbiasa/tgcalls-js/issues/21) | **Open** *(core live-verified)* | Native E2E conference core, subchain relay, invite link, ringing invite, participant mappings, capability-aware `sendConferenceMessage` / `conferenceMessage` (`ntgcalls` 4.x) | Offline port/simulator tests + live 2-account E2E conference (`CONNECTED`, encrypted audio heard, matching 4-emoji fingerprint `🔶🐚🚶🔋`). Removal/rekey remains blocked upstream by `ntgcalls` |
+| [#21](https://github.com/kotakbiasa/tgcalls-js/issues/21) | **Closed** | Native E2E conference core, subchain relay, invite link, ringing invite and participant mappings. Encrypted messages and participant removal with implicit rekey are available on the [`beta`](https://github.com/kotakbiasa/tgcalls-js/tree/beta) branch (`ntgcalls` 4.x) | Offline port/simulator tests + live 2-account E2E conferences on `ntgcalls` 3.0.7 (audio, mute, emoji) and `4.0.0-rc02` (messages, removal). Explicit `rekeyConference()` is pending upstream |
 | [#22](https://github.com/kotakbiasa/tgcalls-js/issues/22) | **Closed** | Opt-in private atomic state file (`statePath`), `flushState`, `resumeFromState` with fresh group rejoin, queue/hold and fresh recording segments | Offline two-process fixtures + live Telegram resume (fresh SSRC, preserved queue, fresh recording segment directory) |
 | [#23](https://github.com/kotakbiasa/tgcalls-js/issues/23) | **Closed** | Unwrap `confirmCall` `{ phoneCall, users }`, remove nonexistent `phone.getCall`, preserve endpoints/protocol/`customParameters`/explicit `p2pAllowed` | Offline teleproto/mtcute regressions + live outgoing P2P (`servers=2`, `CONNECTED`) |
 | [#24](https://github.com/kotakbiasa/tgcalls-js/issues/24) | **Closed** | Investigated `ntgcalls@3.0.7` (`FILE` raw only, `FFMPEG` unimplemented); documented `ffmpeg`/`ffprobe` requirement + `MediaDependencyError` | Native probes + `docs/media-support.md` fallback acceptance completed |
+
+## Live checks for v0.4.1
+
+Run on 2026-12-27 from the `v0.4.1` tag with two test accounts (Node.js 22, `ntgcalls@3.0.7`):
+
+| Area | `teleproto` | `@mtcute/node` |
+| --- | --- | --- |
+| Group mute, playback position and queue | Passed | Passed |
+| Group recording | Passed (WAV, MP3, M4A, Opus) | Passed (WAV) |
+| P2P voice, outgoing and incoming, with recording | Passed | Passed |
+| E2E conference mute | Passed | Not run |
+
+P2P video, RTMP, Gemini Live and local devices were not repeated for v0.4.1.
 
 No issue is closed solely because an offline suite passes. The independent review, final combined suite and GitHub CI status must be recorded separately in the delivery report.
 

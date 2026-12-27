@@ -12,7 +12,8 @@ Gunakan `tg.getConferenceCapabilities()` untuk memeriksa kemampuan binary `ntgca
 |---|---|---|---|
 | `coreLifecycle` (buat, gabung, undang, subchain, kirim audio/video, emoji fingerprint) | ✅ Didukung | ✅ Didukung | Terverifikasi live dengan 2 akun |
 | `applicationEncryption` (`sendConferenceMessage` / `conferenceMessage`) | ❌ Melempar `UnsupportedNativeCapabilityError` | ✅ Otomatis aktif | Memakai `encryptMessage` / `decryptMessage` native |
-| `removeParticipants` / `rekey` | ❌ Menunggu upstream | ❌ Menunggu upstream | Tidak pernah fallback ke plaintext |
+| `removeParticipants` (`removeConferenceParticipants`) | ❌ Melempar `UnsupportedNativeCapabilityError` | Hanya di branch [`beta`](https://github.com/kotakbiasa/tgcalls-js/tree/beta) (`4.0.0-rc02` atau lebih baru) | Kunci E2E otomatis diganti untuk peserta yang tersisa |
+| `rekey` (`rekeyConference`) | ❌ Melempar `UnsupportedNativeCapabilityError` | ❌ Menunggu upstream | Tidak pernah fallback ke plaintext |
 
 ---
 

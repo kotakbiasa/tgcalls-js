@@ -129,7 +129,7 @@ Full guides, architecture notes, runnable examples, and API tables are hosted at
 
 ```bash
 npm install
-npm run typecheck
+npm run typecheck:all
 npm test        # runs isolated offline test suite against real ntgcalls native core
 ```
 

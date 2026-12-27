@@ -12,7 +12,7 @@ Because `ntgcalls` evolves independently, `tgcalls-js` inspects the loaded nativ
 |---|---|---|---|
 | `coreLifecycle` (create, join, invite, subchains, sending audio/video, emoji fingerprint) | ✅ Supported | ✅ Supported | Verified live with 2 accounts |
 | `applicationEncryption` (`sendConferenceMessage` / `conferenceMessage`) | ❌ Throws `UnsupportedNativeCapabilityError` | ✅ Auto-enabled | Uses native `encryptMessage` / `decryptMessage` |
-| `removeParticipants` (`removeConferenceParticipants`) | ❌ Throws `UnsupportedNativeCapabilityError` | ❌ Upstream pending | Never falls back to insecure ops |
+| `removeParticipants` (`removeConferenceParticipants`) | ❌ Throws `UnsupportedNativeCapabilityError` | Only on the [`beta`](https://github.com/kotakbiasa/tgcalls-js/tree/beta) branch (`4.0.0-rc02` or newer) | Removal rekeys the remaining members; never falls back to insecure ops |
 | `rekey` (`rekeyConference`) | ❌ Throws `UnsupportedNativeCapabilityError` | ❌ Upstream pending | Never synthesizes JS keys |
 
 > **Security guarantee:** `tgcalls-js` **never** falls back to plaintext, never implements custom JavaScript cryptography, and never synthesizes private keys or signed chain blocks. All cryptographic primitives stay inside `ntgcalls`.

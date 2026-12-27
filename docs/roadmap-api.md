@@ -1,6 +1,6 @@
 # Extended APIs (v0.4.0+)
 
-Quick reference summary of all APIs shipped in `v0.4.0` and on `main`. For full parameter tables, options, and end-to-end examples, see the dedicated feature guides:
+Quick reference summary of the extended APIs shipped in `v0.4.0`. `v0.4.1` adds local hardware devices (`{ kind: 'device' }`, `getMediaDevices()`, `enableSpeakerOutput()`) and diagnostics (`getMediaState()`, `ping()`, `cpuUsage()`); see the [API reference](api.md). For full parameter tables, options, and end-to-end examples, see the dedicated feature guides:
 
 - [Group Voice & Video Calls](features/group-calls.md)
 - [Playback, Queue & Participant Controls](features/playback-and-participants.md)
