@@ -8,10 +8,10 @@ site:
       path: tgcalls-js
       default: true
       content:
-        directory: ./tgcalls-js
+        directory: ./
     - type: space
       key: space-2
       title: Bahasa Indonesia
       path: bahasa-indonesia
       content:
-        directory: ./bahasa-indonesia
+        directory: ./i18n/id
