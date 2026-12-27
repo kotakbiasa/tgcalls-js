@@ -1,6 +1,6 @@
 # Ringkasan Extended API (v0.4.0+)
 
-Ringkasan cepat seluruh API lanjutan yang dirilis di `v0.4.0`. Untuk tabel parameter lengkap dan contoh kode siap jalan, buka panduan fitur masing-masing:
+Ringkasan cepat seluruh API lanjutan yang dirilis di `v0.4.0`. `v0.4.1` menambah perangkat lokal (`{ kind: 'device' }`, `getMediaDevices()`, `enableSpeakerOutput()`) dan diagnostik (`getMediaState()`, `ping()`, `cpuUsage()`); lihat [Referensi API](api.md). Untuk tabel parameter lengkap dan contoh kode siap jalan, buka panduan fitur masing-masing:
 
 - [Panggilan Suara & Video Grup](features/group-calls.md)
 - [Pemutaran, Antrean & Kontrol Peserta](features/playback-and-participants.md)

@@ -91,6 +91,11 @@ new TgCallsClient(options: TgCallsOptions)
 - `getMediaState(chat | handle): Promise<MediaState | null>` — status mute/video/presentasi native
 - `TgCallsClient.nativePing(): string` (`"pong"`) & `TgCallsClient.setNativeLogLevel(level)`
 
+#### Info Panggilan
+- `activeCalls(): bigint[]` — ID semua panggilan aktif
+- `resolveChatId(chat): Promise<bigint>` — ubah username, link t.me, atau ID menjadi ID chat
+- `getConnectionMode(chat): Promise<string | null>` — `NONE`, `RTC`, `STREAM`, atau `RTMP`
+
 #### Panggilan P2P, Perekaman, RTMP, Konferensi E2E & Persistensi
 - **P2P:** `getCallDenialReason(user, opts?)`, `canRequestCall(user, opts?)`, `listenCalls(opts)`, `callUser(user, opts?)`, `stopListeningCalls()`, `activeCallPeers()`, `getEmojiFingerprint(chat | handle)`
 - **Perekaman:** `startRecording(chat, path | { dir, video? }, opts?)`, `stopRecording(chat)`, `getRecording(chat)`, `isRecording(chat)`

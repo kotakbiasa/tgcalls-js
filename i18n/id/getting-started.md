@@ -21,7 +21,7 @@ brew install ffmpeg yt-dlp         # macOS
 ## Instal Paket
 
 ```bash
-npm install --allow-git=all github:kotakbiasa/tgcalls-js#v0.4.0
+npm install --allow-git=all github:kotakbiasa/tgcalls-js#v0.4.1
 ```
 
 ### Stabil dan beta
@@ -32,7 +32,7 @@ npm install --allow-git=all github:kotakbiasa/tgcalls-js#v0.4.0
 | **Beta** | [`beta`](https://github.com/kotakbiasa/tgcalls-js/tree/beta) | `4.0.0-rc04` (kandidat rilis) | Mencoba fitur `ntgcalls` 4.x |
 
 ```bash
-# Kode stabil terbaru, termasuk perbaikan setelah v0.4.0
+# Kode stabil terbaru, termasuk perbaikan setelah v0.4.1
 npm install --allow-git=all github:kotakbiasa/tgcalls-js#main
 
 # Beta

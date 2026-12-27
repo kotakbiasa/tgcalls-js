@@ -26,7 +26,7 @@ npm install
 Before opening a pull request, run typechecking and the offline test suite:
 
 ```bash
-npm run typecheck
+npm run typecheck:all
 npm test
 ```
 
@@ -48,6 +48,6 @@ npm test
 
 ## Pull Request Process
 
-1. Ensure `npm run typecheck` and `npm test` pass cleanly.
+1. Ensure `npm run typecheck:all` and `npm test` pass cleanly.
 2. Fill out the [Pull Request Template](.github/PULL_REQUEST_TEMPLATE.md).
 3. Maintainers will review and provide feedback as soon as possible.
