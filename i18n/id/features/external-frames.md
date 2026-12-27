@@ -2,7 +2,7 @@
 
 `tgcalls-js` menyediakan **jembatan frame audio PCM & video I420 dua arah tanpa `ffmpeg`** di atas `MediaSource.EXTERNAL` milik `ntgcalls`, lengkap dengan **integrasi langsung Google Gemini Multimodal Live (`connectGeminiLive`)**, resampler PCM murni (`16kHz / 24kHz ↔ 48kHz`), deteksi aktivitas suara (`onVoiceActivity` VAD), pemotongan antrean bicara (*barge-in* `interruptAudio`), dan langganan frame video (`onVideoFrame` + `i420ToBmp`).
 
-> **Keterbatasan versi stabil:** di versi ini, `onAudioFrame()` dan `onVideoFrame()` tidak menerima frame di **konferensi E2E**, sehingga `onVoiceActivity()` dan Gemini Live tidak bisa mendengar peserta konferensi. Mengirim lewat `pushAudioFrame()` berfungsi. Untuk menerima frame konferensi, gunakan [branch beta](https://github.com/kotakbiasa/tgcalls-js/tree/beta).
+> **Keterbatasan v0.4.1:** di v0.4.1, `onAudioFrame()` dan `onVideoFrame()` tidak menerima frame di **konferensi E2E**. Ini sudah diperbaiki di `main` dan akan ikut rilis berikutnya.
 
 ---
 
@@ -91,7 +91,7 @@ await tg.interruptAudio('@grupku');
 
 `speechEnd` juga muncul saat frame pembicara berhenti, misalnya setelah ia mute atau keluar: 300 ms (atau `silenceFrames` × 10 ms, jika lebih lama) setelah frame terakhir.
 
-`onAudioFrame()`, `onVideoFrame()`, dan `enableSpeakerOutput()` bisa aktif bersamaan di panggilan grup. Perekaman gabungan mengambil alih audio dan video masuk, jadi ketiganya tidak menerima apa pun sampai perekaman berhenti, lalu aktif lagi.
+`onAudioFrame()`, `onVideoFrame()`, dan `enableSpeakerOutput()` bisa aktif bersamaan di panggilan grup atau konferensi. Perekaman gabungan mengambil alih audio dan video masuk, jadi ketiganya tidak menerima apa pun sampai perekaman berhenti, lalu aktif lagi.
 
 ---
 

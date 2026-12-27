@@ -2,7 +2,7 @@
 
 `tgcalls-js` provides a **zero-ffmpeg, low-latency, bidirectional audio & video frame bridge** built directly on `ntgcalls`'s `MediaSource.EXTERNAL`, plus a **built-in Gemini Multimodal Live WebSocket bridge (`connectGeminiLive`)**, pure-JS PCM resampler (`16kHz / 24kHz ↔ 48kHz`), Voice Activity Detection (`onVoiceActivity`), paced barge-in interruption (`interruptAudio`), and incoming video frame subscription (`onVideoFrame` + `i420ToBmp`).
 
-> **Stable limitation:** on this version, `onAudioFrame()` and `onVideoFrame()` receive no frames in **E2E conferences**, so `onVoiceActivity()` and Gemini Live cannot hear conference participants. Sending with `pushAudioFrame()` works. Use the [beta branch](https://github.com/kotakbiasa/tgcalls-js/tree/beta) for incoming conference frames.
+> **v0.4.1 limitation:** in v0.4.1, `onAudioFrame()` and `onVideoFrame()` receive no frames in **E2E conferences**. This is fixed on `main` and will be in the next release.
 
 ---
 
@@ -58,7 +58,7 @@ With `{ kind: 'external' }`:
 - **No `ffmpeg` binary required** (zero child processes spawned).
 - **Direct PCM push (`pushAudioFrame`)** — pass any `Buffer`/`Uint8Array` of `s16le` PCM; `tgcalls-js` automatically slices it into exact **10 ms WebRTC frames** and handles the `ntgcalls` N-API JS-array conversion.
 - **Direct PCM receive (`onAudioFrame`)** — receive decoded remote `s16le` PCM frames tagged with `ssrc`, `timestampMs`, and `peer` (speaker identity in group calls).
-- **One API** for Group Voice Chats, 1-on-1 P2P Calls, and E2E Conferences (sending only in conferences on this version).
+- **One API** for Group Voice Chats, 1-on-1 P2P Calls, and E2E Conferences.
 
 ---
 
@@ -132,7 +132,7 @@ tg.on('connectionChange', async (peerId, state) => {
 const handle = await tg.createConference({
   source: { kind: 'external', sampleRate: 48000, channels: 1 },
 });
-// Incoming frames (onAudioFrame) need the beta branch in conferences.
+await tg.onAudioFrame(handle, (frame) => stt.write(frame.pcm));
 await tg.pushAudioFrame(handle, replyPcm, { sampleRate: 48000, channels: 1 });
 ```
 
@@ -144,7 +144,7 @@ await tg.pushAudioFrame(handle, replyPcm, { sampleRate: 48000, channels: 1 });
 
 Subscribes to incoming `StreamMode.PLAYBACK` microphone frames.
 - For active **group calls** that do not have an active recording or broadcast viewer owning `PLAYBACK`, `onAudioFrame` automatically configures `PLAYBACK` microphone as `MediaSource.EXTERNAL` with your `sampleRate` and `channels`.
-- `onAudioFrame()`, `onVideoFrame()` and `enableSpeakerOutput()` can be active together in a group call. A mixed recording takes over the incoming audio and video, so they receive nothing until it stops, then resume. `enableSpeakerOutput()` is rejected during a recording.
+- `onAudioFrame()`, `onVideoFrame()` and `enableSpeakerOutput()` can be active together in a group call or conference. A mixed recording takes over the incoming audio and video, so they receive nothing until it stops, then resume. `enableSpeakerOutput()` is rejected during a recording.
 - Returns an unsubscribe function `() => void`.
 - If a group participant registry is active (e.g. after `getParticipants()`), `frame.peer` is automatically populated for each SSRC.
 

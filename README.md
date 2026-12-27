@@ -58,7 +58,7 @@ npm install --allow-git=all github:kotakbiasa/tgcalls-js#beta
 
 A branch moves with every push. For a reproducible install, pin the tag or a commit (`#<commit-sha>`).
 
-Only in beta: recording to common formats and playing local files without ffmpeg, `onAudioFrame()` / `onVideoFrame()` in E2E conferences, encrypted conference messages, and removing conference participants.
+Only in beta: recording to common formats and playing local files without ffmpeg, encrypted conference messages, and removing conference participants.
 
 **Requirements:** Node.js ≥ 18, a Telegram **user account** session (bots cannot join voice chats), and `ffmpeg` / `ffprobe` on `PATH` (optional if you only use `{ kind: 'external' }` frames; `yt-dlp` only for `joinYouTube()`).
 

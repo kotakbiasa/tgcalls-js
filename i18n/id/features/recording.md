@@ -61,6 +61,8 @@ await tg.startRecording('@grupku', {
 const folder = await tg.stopRecording('@grupku');
 ```
 
+Selama kamera atau layar direkam, frame mentahnya disimpan di samping `.mp4` sebagai file `.i420` dan `.s16le`, sekitar 8,6 MB per detik untuk 640×360 25 fps. File itu dihapus setelah `.mp4` valid, dan disimpan jika encoding gagal. v0.4.1 belum menghapusnya.
+
 ---
 
 ## 3. Perekaman Panggilan P2P 1-lawan-1

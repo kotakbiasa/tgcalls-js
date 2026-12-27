@@ -41,7 +41,7 @@ npm install --allow-git=all github:kotakbiasa/tgcalls-js#beta
 
 A branch moves with every push. For a reproducible install, pin the tag or a commit (`#<commit-sha>`).
 
-Only in beta: recording to common formats and playing local files without ffmpeg, `onAudioFrame()` / `onVideoFrame()` in E2E conferences, encrypted conference messages, and removing conference participants.
+Only in beta: recording to common formats and playing local files without ffmpeg, encrypted conference messages, and removing conference participants.
 
 npm 12+ blocks git dependencies by default (`EALLOWGIT`); `--allow-git=all`
 opts in for this install.

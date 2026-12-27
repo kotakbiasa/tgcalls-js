@@ -56,7 +56,7 @@ npm install --allow-git=all github:kotakbiasa/tgcalls-js#beta
 
 Isi branch berubah setiap ada push. Agar hasil instalasi selalu sama, pakai tag atau commit tertentu (`#<commit-sha>`).
 
-Hanya ada di beta: merekam ke format umum dan memutar file lokal tanpa ffmpeg, `onAudioFrame()` / `onVideoFrame()` di konferensi E2E, pesan terenkripsi di konferensi, dan mengeluarkan peserta konferensi.
+Hanya ada di beta: merekam ke format umum dan memutar file lokal tanpa ffmpeg, pesan terenkripsi di konferensi, dan mengeluarkan peserta konferensi.
 
 **Kebutuhan sistem:** Node.js ≥ 18, sesi **akun pengguna (userbot)** Telegram (akun bot biasa tidak diizinkan Telegram masuk ke voice chat), serta `ffmpeg` / `ffprobe` di `PATH` (opsional jika hanya memakai `{ kind: 'external' }`; `yt-dlp` hanya untuk `joinYouTube()`).
 

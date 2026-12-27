@@ -1,5 +1,11 @@
 # Catatan Rilis (Changelog)
 
+## Belum dirilis
+
+- **Bergabung ke konferensi E2E berfungsi lagi:** `joinConference()` sebelumnya selalu gagal dengan `GROUPCALL_INVALID`.
+- **Menerima audio dan video di konferensi E2E:** `onAudioFrame()`, `onVideoFrame()`, dan `enableSpeakerOutput()` kini berfungsi di konferensi, sehingga `onVoiceActivity()` dan Gemini Live bisa mendengar peserta.
+- **Rekaman per peserta tidak lagi menyimpan video mentah:** file `.i420` dan `.s16le` dihapus setelah MP4 valid, dan hanya disimpan jika encoding gagal.
+
 ## 0.4.1 (2026-12-27)
 
 - **Rekaman tidak lagi terpotong atau kosong:** `stopRecording()` selesai setelah file lengkap, dan `recordingError` muncul jika `ffmpeg` gagal (akhir rekaman masih bisa terpotong di Windows).

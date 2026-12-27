@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Fix joining E2E conferences:** `joinConference()` always failed with `GROUPCALL_INVALID`, because Telegram rejects the resolved call for people who are not members yet. It now joins with the original link or invite message and starts from the server's join block. Live verified with `teleproto` and `@mtcute/node`.
+- **Receive audio and video frames in E2E conferences:** `onAudioFrame()`, `onVideoFrame()` and `enableSpeakerOutput()` now set up incoming media for conferences, so `onVoiceActivity()` and Gemini Live can hear the participants.
+- **Folder recordings no longer keep raw video:** the `.i420` and `.s16le` files are deleted once the MP4 is valid. They stay when encoding fails, so the video can be recovered.
+
 ## 0.4.1 (2026-12-27)
 
 - **Fix truncated or empty recordings:** `ntgcalls` 3.x kills ffmpeg when a recording stops, so the last buffered part was lost and short files stayed at 0 bytes. ffmpeg now completes the file, and `stopRecording()` returns when it is ready; if ffmpeg fails, `recordingError` is emitted. Also applies to P2P recordings. Not available on Windows.

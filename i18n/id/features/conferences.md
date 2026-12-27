@@ -2,6 +2,8 @@
 
 **Konferensi Grup (Group Conference)** Telegram adalah panggilan multi-peserta terenkripsi end-to-end di mana seluruh peserta memelihara rantai blok (*subchain*) keanggotaan yang ditandatangani secara kriptografis dan menghasilkan 4-emoji fingerprint bersama.
 
+> **Bug v0.4.1:** `joinConference()` gagal dengan `GROUPCALL_INVALID` di v0.4.1. Membuat konferensi tetap bisa, dan orang lain bisa bergabung dari aplikasi Telegram. Perbaikannya sudah ada di `main` dan akan ikut rilis berikutnya.
+
 ---
 
 ## Matriks Kemampuan Native (`ntgcalls` 3.0.7 vs 4.0.0+)

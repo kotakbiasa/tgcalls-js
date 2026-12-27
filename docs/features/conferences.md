@@ -2,6 +2,8 @@
 
 Telegram **Group Conferences** are end-to-end encrypted multi-party calls where participants maintain a cryptographically signed subchain of membership blocks and derive a shared 4-emoji verification fingerprint. `tgcalls-js` implements the full conference signaling, subchain block synchronization, participant SSRC/video mapping, and capability-aware E2E message encryption on top of `ntgcalls`.
 
+> **v0.4.1 bug:** `joinConference()` fails with `GROUPCALL_INVALID` in v0.4.1. Creating a conference works, and people can join it from the Telegram app. The fix is on `main` and will be in the next release.
+
 ---
 
 ## Native Capability Matrix (`ntgcalls` 3.0.7 vs 4.0.0+)
