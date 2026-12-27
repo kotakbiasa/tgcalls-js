@@ -1,0 +1,17 @@
+$schema: https://api.gitbook.com/gitbook-docs.yaml
+site:
+  title: tgcalls-js
+  structure:
+    - type: space
+      key: space-1
+      title: English
+      path: tgcalls-js
+      default: true
+      content:
+        directory: ./tgcalls-js
+    - type: space
+      key: space-2
+      title: Bahasa Indonesia
+      path: bahasa-indonesia
+      content:
+        directory: ./bahasa-indonesia
