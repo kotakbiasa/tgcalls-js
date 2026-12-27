@@ -1,6 +1,6 @@
 # Catatan Rilis (Changelog)
 
-## Belum dirilis
+## 0.4.1 (2026-12-27)
 
 - **Rekaman tidak lagi terpotong atau kosong:** `stopRecording()` selesai setelah file lengkap, dan `recordingError` muncul jika `ffmpeg` gagal (akhir rekaman masih bisa terpotong di Windows).
 - **`dispose()` selalu tuntas:** langkah yang gagal tidak lagi membuat panggilan grup tetap tersambung.
@@ -11,6 +11,10 @@
 - **`muted: true` benar-benar senyap**, dan `mute()` / `unmute()` ikut mengubah status di Telegram.
 - **Lagu pertama setelah `joinIdle()` langsung terdengar.**
 - **`ConnectionState.TIMEOUT` ikut dibersihkan** seperti `FAILED`.
+- **Join yang gagal dibatalkan dengan bersih,** termasuk yang masih berjalan saat `dispose()` dipanggil.
+- **Perbaikan rekaman, RTMP, dan stream:** file rekaman tidak lagi dipakai dua panggilan keluar sekaligus, proses `ffmpeg` RTMP tidak tertinggal, dan pemulihan penonton stream tidak lagi macet.
+- **`streamEnd` melaporkan lagu yang baru selesai,** bukan lagu berikutnya.
+- **Perangkat lokal:** sumber `{ kind: 'device' }` untuk mikrofon, kamera, dan layar, serta `getMediaDevices()`, `enableSpeakerOutput()`, `getMediaState()`, `ping()`, dan `cpuUsage()`.
 
 ## 0.4.0 (2026-11-24)
 

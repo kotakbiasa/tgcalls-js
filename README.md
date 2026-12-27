@@ -38,7 +38,7 @@ Built on [`ntgcalls`](https://www.npmjs.com/package/ntgcalls) (native C++ WebRTC
 
 ```bash
 # Pin the stable release tag (npm 12+ requires --allow-git for GitHub dependencies)
-npm install --allow-git=all github:kotakbiasa/tgcalls-js#v0.4.0
+npm install --allow-git=all github:kotakbiasa/tgcalls-js#v0.4.1
 ```
 
 ### Stable and beta
@@ -49,7 +49,7 @@ npm install --allow-git=all github:kotakbiasa/tgcalls-js#v0.4.0
 | **Beta** | [`beta`](https://github.com/kotakbiasa/tgcalls-js/tree/beta) | `4.0.0-rc04` (release candidate) | Trying `ntgcalls` 4.x features |
 
 ```bash
-# Newest stable code, including fixes made after v0.4.0
+# Newest stable code, including fixes made after v0.4.1
 npm install --allow-git=all github:kotakbiasa/tgcalls-js#main
 
 # Beta

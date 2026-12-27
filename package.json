@@ -1,6 +1,6 @@
 {
   "name": "tgcalls-js",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Modern Telegram voice, video, 1-on-1 P2P call, RTMP livestream, E2E conference & Gemini Live Voice AI SDK for Node.js (ntgcalls + teleproto/GramJS/mtcute).",
   "type": "module",
   "main": "dist/index.js",

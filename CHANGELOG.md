@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.1 (2026-12-27)
 
 - **Fix truncated or empty recordings:** `ntgcalls` 3.x kills ffmpeg when a recording stops, so the last buffered part was lost and short files stayed at 0 bytes. ffmpeg now completes the file, and `stopRecording()` returns when it is ready; if ffmpeg fails, `recordingError` is emitted. Also applies to P2P recordings. Not available on Windows.
 - **`dispose()` always finishes:** a failing step, such as a conference that cannot be left, no longer keeps group calls connected and update handlers installed. The error is thrown after everything else is cleaned up.
@@ -16,6 +16,10 @@
 - **Mute status reaches Telegram:** `mute()` and `unmute()` also update our participant with `phone.editGroupCallParticipant`, and both accept a `ConferenceHandle`. If Telegram refuses, the local change stays and the refusal is logged.
 - **First track after `joinIdle()` is audible:** the automatic mute of `joinIdle()` ends when a source starts. An explicit `muted: true` or `mute()` is kept.
 - **Clean up on `ConnectionState.TIMEOUT`:** group calls, conferences and P2P calls now treat a native timeout like `FAILED`; previously the call stayed registered and `LeaveGroupCall` was never sent.
+- **Joins that fail or outlive the client are rolled back:** a join whose native connection fails, or that is still running when `dispose()` is called, no longer registers a call. An incoming P2P call accepted after `stopListeningCalls()` is discarded.
+- **More recording, RTMP and stream fixes:** two outgoing calls can no longer claim the same recording file, repeated resumes no longer lengthen the recording name, replacing an RTMP publisher no longer leaves an ffmpeg process behind, and stream viewer recovery no longer deadlocks.
+- **`streamEnd` describes the track that ended,** not the next one in the queue.
+- **Local hardware devices:** `{ kind: 'device' }` sources for microphone, camera and screen, plus `getMediaDevices()`, `enableSpeakerOutput()`, `getMediaState()`, `ping()` and `cpuUsage()`. Passing complete device metadata skips device discovery, which can abort Node on Linux without PulseAudio (see [Troubleshooting](docs/troubleshooting.md)).
 
 ## 0.4.0 (2026-11-24)
 
