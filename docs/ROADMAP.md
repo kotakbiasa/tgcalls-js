@@ -20,11 +20,16 @@ Run on 2026-12-27 from the `v0.4.1` tag with two test accounts (Node.js 22, `ntg
 | Area | `teleproto` | `@mtcute/node` |
 | --- | --- | --- |
 | Group mute, playback position and queue | Passed | Passed |
-| Group recording | Passed (WAV, MP3, M4A, Opus) | Passed (WAV) |
-| P2P voice, outgoing and incoming, with recording | Passed | Passed |
-| E2E conference mute | Passed | Not run |
+| Group recording (WAV, MP3, M4A, Opus) | Passed | Passed |
+| Group camera, screen share and per-participant recording | Passed | Passed |
+| P2P voice and video, outgoing and incoming, with recording and emoji check | Passed | Passed |
+| `resumeFromState()` in a new process | Passed | Passed |
+| E2E conference: create, joined from the Telegram app | Passed | Not run |
+| E2E conference: `joinConference()` | **Failed** | **Failed** |
 
-P2P video, RTMP, Gemini Live and local devices were not repeated for v0.4.1.
+`joinConference()` fails in v0.4.1 with `GROUPCALL_INVALID`. This branch is not affected. It is fixed on `main` too and was checked again there with both clients: join, matching emoji, audio and mute. An earlier version of this page listed conference mute as passed; that run used beta code for the joining account.
+
+RTMP, Gemini Live, YouTube/URL sources and local devices were not repeated for v0.4.1.
 
 No issue is closed solely because an offline suite passes. The independent review, final combined suite and GitHub CI status must be recorded separately in the delivery report.
 

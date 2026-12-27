@@ -2,6 +2,7 @@
 
 ## Belum dirilis (beta)
 
+- **Rekaman per peserta tidak lagi menyimpan video mentah:** file `.i420` dan `.s16le` dihapus setelah MP4 valid, dan hanya disimpan jika encoding gagal.
 - **`ntgcalls` 4.0.0-rc04.**
 - **Rekam grup tanpa `ffmpeg`** ke `.ogg`, `.opus`, `.wav`, `.mp4`, dan `.m4a`.
 - **Putar file audio lokal tanpa `ffmpeg`** jika `ffmpeg` tidak terpasang; lihat opsi `nativeFilePlayback`.

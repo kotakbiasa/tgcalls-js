@@ -57,6 +57,8 @@ Pass a `FolderRecordingTarget` object to record every participant's microphone, 
 4. Whenever a participant switches devices, reconnects with a new endpoint, or changes video resolution, the current segment is closed, validated with `ffprobe`, and a new segment begins automatically.
 5. On `stopRecording()` or `leave()`, all buffered frames are drained, all writers are closed, outputs are probed with `ffprobe`, `manifest.json` is written, and `recordingStopped` is emitted for each segment.
 
+While a camera or screen is recorded, its raw frames are stored next to the `.mp4` as `.i420` and `.s16le` files, about 8.6 MB per second at 640×360 and 25 fps. They are deleted once the `.mp4` is valid, and kept if encoding fails. v0.4.1 does not delete them.
+
 ### Complete Example
 
 ```ts
