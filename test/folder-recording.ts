@@ -237,6 +237,8 @@ test('camera and screen subscribe endpoints, rotate on resolution/endpoint and m
   }
   assert.equal(new Set(manifest.segments.map((segment: any) => segment.path)).size, manifest.segments.length);
   assert.ok(videos.some((segment: any) => segment.reason === 'resolution-change'));
+  assert.deepEqual((await readdir(dir)).filter((name) => /\.(i420|s16le)$/.test(name)), [], 'raw frames are deleted once the MP4 is valid');
+  assert.ok(manifest.segments.every((segment: any) => segment.rawPath === undefined && segment.audioPath === undefined));
   assert.ok(videos.some((segment: any) => segment.reason === 'endpoint-change'));
   assert.ok(native.calls.some((call) => call[0] === 'remove' && call[2] === 'back'));
   registry.dispose();

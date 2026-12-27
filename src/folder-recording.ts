@@ -1,4 +1,4 @@
-import { open, mkdir, writeFile, rename } from 'node:fs/promises';
+import { open, mkdir, writeFile, rename, rm } from 'node:fs/promises';
 import type { FileHandle } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { spawn } from 'node:child_process';
@@ -506,6 +506,11 @@ export class FolderRecorder {
       throw new TgCallsError('MP4 is missing H264/AAC streams');
     }
     segment.status = segment.frames ? 'saved' : 'empty';
+    // The raw frames are huge. They are only kept when encoding fails, so the video can be recovered.
+    for (const key of ['rawPath', 'audioPath'] as const) {
+      try { await rm(segment[key]!, { force: true }); segment[key] = undefined; }
+      catch (error) { this.observe(errorOf(error)); }
+    }
   }
   private async manifest(): Promise<void> {
     const value = { version: 1, state: this.state, handle: this.options.handle.toString(), startedAt: this.startedAt, sampleRate: this.sampleRate, channels: this.channels,
