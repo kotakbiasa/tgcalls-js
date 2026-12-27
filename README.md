@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/logo.png" alt="tgcalls-js logo" width="112" />
+<img src="docs/assets/banner.jpg" alt="tgcalls-js: voice and video calls for Telegram, with group calls, a music queue, recording, livestreams, encryption and voice AI" width="100%" />
 
 # tgcalls-js
 

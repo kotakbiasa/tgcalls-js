@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="../../docs/assets/logo.png" alt="tgcalls-js logo" width="112" />
+<img src="https://raw.githubusercontent.com/kotakbiasa/tgcalls-js/main/docs/assets/banner.jpg" alt="tgcalls-js: panggilan suara dan video Telegram, dengan panggilan grup, antrean musik, rekaman, livestream, enkripsi, dan voice AI" width="100%" />
 
 # tgcalls-js
 
